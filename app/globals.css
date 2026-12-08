@@ -1,0 +1,83 @@
+@import "tailwindcss";
+
+:root {
+  --background: #0A0A0B;
+  --surface: #111113;
+  --surface-subtle: #18181B;
+  --border-hairline: #232329;
+  --border-strong: #34343D;
+  --foreground: #F4F4F5;
+  --ink-secondary: #A1A1AA;
+  --ink-muted: #71717A;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+html {
+  color-scheme: dark;
+  scroll-behavior: smooth;
+}
+
+body {
+  background-color: #0A0A0B;
+  color: #F4F4F5;
+  font-family: var(--font-sans);
+}
+
+@layer components {
+  .wb-card {
+    @apply rounded-[10px] border border-[#232329] bg-[#111113] transition-[border-color] duration-150 ease-[cubic-bezier(0.2,0,0,1)];
+  }
+
+  .wb-input {
+    @apply h-10 w-full rounded-md border border-[#232329] bg-[#18181B] px-3 text-sm text-[#F4F4F5] placeholder:text-[#71717A] transition-[border-color,box-shadow] duration-150 ease-[cubic-bezier(0.2,0,0,1)] hover:border-[#34343D] focus-visible:border-[#3B82F6] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3B82F6]/40 disabled:cursor-not-allowed disabled:opacity-50;
+  }
+
+  .wb-btn-primary {
+    @apply inline-flex items-center justify-center gap-2 rounded-md bg-[#FAFAFA] font-semibold text-[#09090B] transition-[background-color,transform,opacity] duration-150 ease-[cubic-bezier(0.2,0,0,1)] hover:bg-[#E4E4E7] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3B82F6]/40 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50;
+  }
+
+  .wb-btn-secondary {
+    @apply inline-flex items-center justify-center gap-2 rounded-md border border-[#232329] bg-[#18181B] font-medium text-[#F4F4F5] transition-[background-color,border-color,transform,opacity] duration-150 ease-[cubic-bezier(0.2,0,0,1)] hover:border-[#34343D] hover:bg-[#232329] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3B82F6]/40 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50;
+  }
+
+  .wb-btn-danger {
+    @apply inline-flex items-center justify-center gap-1.5 rounded-md border border-[#F43F5E]/30 bg-[#F43F5E]/10 font-medium text-[#F43F5E] transition-[background-color,border-color,transform,opacity] duration-150 ease-[cubic-bezier(0.2,0,0,1)] hover:border-[#F43F5E]/50 hover:bg-[#F43F5E]/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F43F5E]/40 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50;
+  }
+}
+
+/* Restraint scrollbars */
+*::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+  background: #232329;
+  border-radius: 9999px;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background: #34343D;
+}
+
+/* Yjs Awareness live remote cursor and selection base styles */
+.yRemoteSelection {
+  border-radius: 2px;
+}
+
+.yRemoteSelectionHead {
+  position: relative;
+  display: inline-block;
+  height: 100%;
+  box-sizing: border-box;
+}
