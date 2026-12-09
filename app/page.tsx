@@ -546,7 +546,19 @@ export default function HomePage() {
             <span className="font-medium text-[var(--ink-secondary)]">CodeCollab</span>
             <span>&middot; Collaborative Coding Workbench</span>
           </div>
-          <div className="flex items-center gap-5">
+          <div className="flex flex-wrap items-center gap-5">
+            <Link
+              href="/privacy"
+              className="rounded px-1 py-0.5 transition duration-150 hover:text-[var(--ink-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3B82F6]/40"
+            >
+              Privacy
+            </Link>
+            <Link
+              href="/terms"
+              className="rounded px-1 py-0.5 transition duration-150 hover:text-[var(--ink-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3B82F6]/40"
+            >
+              Terms
+            </Link>
             <Link
               href="/login"
               prefetch={false}

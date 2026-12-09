@@ -23,7 +23,9 @@ function isBypassedRoute(pathname: string): boolean {
     pathname === "/api" ||
     pathname.startsWith("/api/") ||
     pathname === "/auth/signout" ||
-    pathname.startsWith("/auth/signout/")
+    pathname.startsWith("/auth/signout/") ||
+    pathname === "/privacy" ||
+    pathname === "/terms"
   );
 }
 
