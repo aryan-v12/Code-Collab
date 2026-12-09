@@ -1,6 +1,9 @@
 "use client";
 
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { ensureUserProfile } from "@/lib/sessions/helpers";
 import { createClient } from "@/lib/supabase/client";
+import type { Database } from "@/lib/supabase/database.types";
 
 const DASHBOARD_CACHE_PREFIX = "codecollab-dashboard-sessions-v1:";
 let signOutInProgress = false;
@@ -41,5 +44,31 @@ export async function signOutDeletedUserAndRedirect(): Promise<void> {
 
   if (typeof window !== "undefined") {
     window.location.replace("/login");
+  }
+}
+
+/**
+ * Verifies with Supabase Auth (`getUser()`) when a client `profiles` lookup returns null.
+ * Recovers newly created users via `ensureUserProfile` instead of logging them out on a race;
+ * clears session and redirects to /login only when the auth user is actually missing/invalid.
+ */
+export async function ensureClientProfileOrSignOut(
+  supabase: SupabaseClient<Database>
+): Promise<boolean> {
+  try {
+    const {
+      data: { user },
+      error,
+    } = await supabase.auth.getUser();
+
+    if (error || !user) {
+      await signOutDeletedUserAndRedirect();
+      return false;
+    }
+
+    await ensureUserProfile(supabase, user);
+    return true;
+  } catch {
+    return true;
   }
 }

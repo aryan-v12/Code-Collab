@@ -35,6 +35,7 @@ export default function DashboardPage({
         <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
           <Link
             href="/"
+            prefetch={false}
             className="inline-flex items-center gap-2.5 rounded-md text-sm font-semibold tracking-tight text-[var(--ink-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3B82F6]/40"
           >
             <BrandMark size={24} />

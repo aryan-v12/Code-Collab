@@ -7,6 +7,7 @@ import { LogOutIcon } from "@/components/ui/icons";
 import {
   getCachedAuthIdentity,
   getCachedServerClient,
+  verifyOrRecoverMissingProfile,
 } from "@/lib/supabase/server";
 
 const NOTICE_MESSAGES: Record<string, string> = {
@@ -33,7 +34,10 @@ export async function DashboardUserBar() {
     .maybeSingle();
 
   if (!profileError && !profile) {
-    redirect("/auth/signout");
+    const recovered = await verifyOrRecoverMissingProfile();
+    if (!recovered) {
+      redirect("/auth/signout");
+    }
   }
 
   const avatarUrl =
@@ -133,7 +137,10 @@ export async function DashboardActiveSessions() {
   ]);
 
   if (!profileError && !profile) {
-    redirect("/auth/signout");
+    const recovered = await verifyOrRecoverMissingProfile();
+    if (!recovered) {
+      redirect("/auth/signout");
+    }
   }
 
   const hostCodeMap = new Map<string, string>();

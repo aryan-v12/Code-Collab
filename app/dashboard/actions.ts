@@ -2,7 +2,11 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { generateShortCode, normalizeInviteCode } from "@/lib/sessions/helpers";
+import {
+  ensureUserProfile,
+  generateShortCode,
+  normalizeInviteCode,
+} from "@/lib/sessions/helpers";
 import { isSessionLanguage } from "@/lib/supabase/database.types";
 import { createClient, getCachedAuthIdentity } from "@/lib/supabase/server";
 
@@ -38,6 +42,7 @@ export async function createSessionAction(
 
   let createdSessionId: string | null = null;
   let lastError: string | null = null;
+  let profileRecovered = false;
 
   for (let attempt = 0; attempt < 3; attempt += 1) {
     const shortCode = generateShortCode();
@@ -57,16 +62,18 @@ export async function createSessionAction(
       break;
     }
 
-    if (error?.code === "23503") {
-      const { data: profile, error: profileError } = await supabase
-        .from("profiles")
-        .select("id")
-        .eq("id", identity.id)
-        .maybeSingle();
-      if (!profileError && !profile) {
+    if (error?.code === "23503" && !profileRecovered) {
+      profileRecovered = true;
+      const {
+        data: { user },
+        error: userError,
+      } = await supabase.auth.getUser();
+      if (userError || !user) {
         await supabase.auth.signOut({ scope: "local" }).catch(() => {});
         redirect("/login");
       }
+      await ensureUserProfile(supabase, user);
+      continue;
     }
 
     lastError = error?.message ?? "Failed to create coding session.";
@@ -123,7 +130,7 @@ export async function joinSessionAction(
     redirect("/login?next=/dashboard");
   }
 
-  const [{ data: profile, error: profileError }, { data, error }] =
+  let [{ data: profile, error: profileError }, { data, error }] =
     await Promise.all([
       supabase
         .from("profiles")
@@ -136,8 +143,24 @@ export async function joinSessionAction(
     ]);
 
   if ((!profileError && !profile) || error?.code === "23503") {
-    await supabase.auth.signOut({ scope: "local" }).catch(() => {});
-    redirect("/login");
+    const {
+      data: { user },
+      error: userError,
+    } = await supabase.auth.getUser();
+    if (userError || !user) {
+      await supabase.auth.signOut({ scope: "local" }).catch(() => {});
+      redirect("/login");
+    }
+    await ensureUserProfile(supabase, user);
+    if (error?.code === "23503") {
+      const retry = await supabase.rpc("join_session", {
+        p_short_code: inviteCode,
+      });
+      data = retry.data;
+      error = retry.error;
+    }
+    profile = { id: user.id };
+    profileError = null;
   }
 
   if (error || !data || data.length === 0) {

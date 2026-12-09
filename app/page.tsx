@@ -13,7 +13,7 @@ import {
   TerminalIcon,
 } from "@/components/ui/icons";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
-import { getCachedAuthIdentity } from "@/lib/supabase/server";
+import { hasServerAuthCookie } from "@/lib/supabase/server";
 
 const CAPABILITIES = [
   {
@@ -84,8 +84,7 @@ function CapabilityIcon({ kind }: { kind: (typeof CAPABILITIES)[number]["icon"] 
 
 async function getCurrentUserPresent(): Promise<boolean> {
   try {
-    const identity = await getCachedAuthIdentity();
-    return Boolean(identity);
+    return await hasServerAuthCookie();
   } catch {
     return false;
   }
@@ -130,30 +129,73 @@ async function HeaderAuthActions() {
 
 async function PrimaryCtaButton() {
   const isLoggedIn = await getCurrentUserPresent();
-  const targetHref = isLoggedIn ? "/dashboard" : "/login";
 
   return (
     <Link
-      href={targetHref}
+      href={isLoggedIn ? "/dashboard" : "/login"}
       prefetch={false}
       className="wb-btn-primary h-10 px-5 text-sm"
     >
-      <span>Start Coding Free</span>
+      <span>{isLoggedIn ? "Open Dashboard" : "Start Coding Free"}</span>
       <ArrowRightIcon size={16} />
     </Link>
   );
 }
 
+async function BottomCtaActions() {
+  const isLoggedIn = await getCurrentUserPresent();
+
+  if (isLoggedIn) {
+    return (
+      <div className="flex flex-wrap items-center gap-3">
+        <Link
+          href="/dashboard"
+          prefetch={false}
+          className="wb-btn-primary h-10 px-5 text-sm"
+        >
+          <span>Open Dashboard</span>
+          <ArrowRightIcon size={16} />
+        </Link>
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex flex-wrap items-center gap-3">
+      <Link
+        href="/signup"
+        prefetch={false}
+        className="wb-btn-secondary h-10 px-4 text-sm"
+      >
+        Create Account
+      </Link>
+      <Link
+        href="/login"
+        prefetch={false}
+        className="wb-btn-primary h-10 px-5 text-sm"
+      >
+        <span>Start Coding Free</span>
+        <ArrowRightIcon size={16} />
+      </Link>
+    </div>
+  );
+}
+
+function HeaderAuthFallback() {
+  return (
+    <div
+      aria-hidden="true"
+      className="h-8 w-32 animate-pulse rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)]"
+    />
+  );
+}
+
 function PrimaryCtaFallback() {
   return (
-    <Link
-      href="/login"
-      prefetch={false}
-      className="wb-btn-primary h-10 px-5 text-sm"
-    >
-      <span>Start Coding Free</span>
-      <ArrowRightIcon size={16} />
-    </Link>
+    <div
+      aria-hidden="true"
+      className="h-10 w-44 animate-pulse rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)]"
+    />
   );
 }
 
@@ -193,26 +235,7 @@ export default function HomePage() {
 
           <div className="flex items-center gap-2.5">
             <ThemeToggle compact />
-            <Suspense
-              fallback={
-                <div className="flex items-center gap-3">
-                  <Link
-                    href="/login"
-                    prefetch={false}
-                    className="rounded-md px-2.5 py-1.5 text-xs font-medium text-[var(--ink-secondary)]"
-                  >
-                    Log in
-                  </Link>
-                  <Link
-                    href="/login"
-                    prefetch={false}
-                    className="wb-btn-primary h-8 px-3.5 text-xs"
-                  >
-                    Start Coding Free
-                  </Link>
-                </div>
-              }
-            >
+            <Suspense fallback={<HeaderAuthFallback />}>
               <HeaderAuthActions />
             </Suspense>
           </div>
@@ -522,18 +545,9 @@ export default function HomePage() {
                   unlimited personal API key support.
                 </p>
               </div>
-              <div className="flex flex-wrap items-center gap-3">
-                <Link
-                  href="/signup"
-                  prefetch={false}
-                  className="wb-btn-secondary h-10 px-4 text-sm"
-                >
-                  Create Account
-                </Link>
-                <Suspense fallback={<PrimaryCtaFallback />}>
-                  <PrimaryCtaButton />
-                </Suspense>
-              </div>
+              <Suspense fallback={<PrimaryCtaFallback />}>
+                <BottomCtaActions />
+              </Suspense>
             </div>
           </div>
         </section>

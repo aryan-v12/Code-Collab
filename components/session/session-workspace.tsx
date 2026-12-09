@@ -42,7 +42,10 @@ import type {
   YjsUpdatePayload,
 } from "@/lib/sessions/editor-types";
 import { createClient } from "@/lib/supabase/client";
-import { signOutDeletedUserAndRedirect } from "@/lib/supabase/client-session-guard";
+import {
+  ensureClientProfileOrSignOut,
+  signOutDeletedUserAndRedirect,
+} from "@/lib/supabase/client-session-guard";
 import {
   SESSION_LANGUAGES,
   isSessionLanguage,
@@ -322,7 +325,7 @@ export function SessionWorkspace({
           .maybeSingle();
 
         if (!profileError && !profile) {
-          await signOutDeletedUserAndRedirect();
+          await ensureClientProfileOrSignOut(supabase);
         }
       } catch {
         // Ignore transient network failures

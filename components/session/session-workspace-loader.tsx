@@ -11,6 +11,7 @@ import { isValidUuid } from "@/lib/sessions/helpers";
 import {
   getCachedAuthIdentity,
   getCachedServerClient,
+  verifyOrRecoverMissingProfile,
 } from "@/lib/supabase/server";
 
 interface SessionWorkspaceLoaderProps {
@@ -89,7 +90,10 @@ export async function SessionWorkspaceLoader({
   ]);
 
   if (!profileError && !existingProfile) {
-    redirect("/auth/signout");
+    const recovered = await verifyOrRecoverMissingProfile();
+    if (!recovered) {
+      redirect("/auth/signout");
+    }
   }
 
   if (!membership || !session) {

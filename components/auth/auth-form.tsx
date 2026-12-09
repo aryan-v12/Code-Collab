@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 import { clearDashboardSessionsCache } from "@/components/dashboard/active-sessions-client";
 import { BrandMark } from "@/components/ui/brand-logo";
@@ -33,7 +33,6 @@ function formatAuthError(err: {
 }
 
 export function AuthForm({ mode }: AuthFormProps) {
-  const router = useRouter();
   const searchParams = useSearchParams();
   const nextPath = sanitizeRedirectPath(searchParams.get("next"));
   const urlError = searchParams.get("error");
@@ -86,7 +85,7 @@ export function AuthForm({ mode }: AuthFormProps) {
           clearDashboardSessionsCache();
           navigating = true;
           startRouteProgress();
-          router.push(nextPath);
+          window.location.assign(nextPath);
           return;
         }
 
@@ -107,7 +106,7 @@ export function AuthForm({ mode }: AuthFormProps) {
         clearDashboardSessionsCache();
         navigating = true;
         startRouteProgress();
-        router.push(nextPath);
+        window.location.assign(nextPath);
       }
     } catch (err) {
       setError(

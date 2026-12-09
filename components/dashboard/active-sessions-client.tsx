@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useSyncExternalStore } from "react";
 import { CopyCodeButton } from "@/components/session/copy-code-button";
 import { createClient } from "@/lib/supabase/client";
-import { signOutDeletedUserAndRedirect } from "@/lib/supabase/client-session-guard";
+import { ensureClientProfileOrSignOut } from "@/lib/supabase/client-session-guard";
 import {
   SESSION_LANGUAGES,
   type SessionLanguage,
@@ -281,9 +281,11 @@ export function ActiveSessionsClient({
       ]);
 
       if (!profileError && !profile) {
-        clearDashboardSessionsCache();
-        await signOutDeletedUserAndRedirect();
-        return;
+        const recovered = await ensureClientProfileOrSignOut(supabase);
+        if (!recovered) {
+          clearDashboardSessionsCache();
+          return;
+        }
       }
 
       if (!participations) return;

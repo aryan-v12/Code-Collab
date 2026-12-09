@@ -5,7 +5,7 @@ import type {
   AiReviewResult,
   AiReviewSeverity,
 } from "@/lib/sessions/editor-types";
-import { isValidUuid } from "@/lib/sessions/helpers";
+import { ensureUserProfile, isValidUuid } from "@/lib/sessions/helpers";
 import { exceedsMaxCodeBytes } from "@/lib/sessions/validation";
 import {
   isSessionLanguage,
@@ -291,10 +291,7 @@ export async function POST(request: Request) {
     ]);
 
     if (!profileError && !profile) {
-      return NextResponse.json(
-        { error: "Authentication required." },
-        { status: 401 }
-      );
+      await ensureUserProfile(supabase, user);
     }
 
     if (memberError || !membership) {

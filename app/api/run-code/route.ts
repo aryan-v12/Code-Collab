@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import type { CodeRunResult } from "@/lib/sessions/editor-types";
-import { isValidUuid } from "@/lib/sessions/helpers";
+import { ensureUserProfile, isValidUuid } from "@/lib/sessions/helpers";
 import {
   MAX_STDIN_BYTES,
   exceedsMaxCodeBytes,
@@ -156,10 +156,7 @@ export async function POST(request: Request) {
     ]);
 
     if (!profileResult.error && !profileResult.data) {
-      return NextResponse.json(
-        { error: "Authentication required." },
-        { status: 401 }
-      );
+      await ensureUserProfile(supabase, user);
     }
 
     if (sessionId && !membershipResult.data) {

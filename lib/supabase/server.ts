@@ -2,6 +2,7 @@ import { createServerClient } from "@supabase/ssr";
 import { io } from "next/cache";
 import { cookies } from "next/headers";
 import { cache } from "react";
+import { ensureUserProfile } from "@/lib/sessions/helpers";
 import type { Database } from "./database.types";
 import { getSupabaseEnv } from "./env";
 
@@ -30,6 +31,45 @@ export async function createClient() {
 }
 
 export const getCachedServerClient = cache(async () => createClient());
+
+/**
+ * Checks locally from request cookies (no network calls) whether a Supabase
+ * auth session cookie is present.
+ */
+export const hasServerAuthCookie = cache(async (): Promise<boolean> => {
+  await io();
+  const cookieStore = await cookies();
+  return cookieStore
+    .getAll()
+    .some(
+      (cookie) =>
+        cookie.name.startsWith("sb-") &&
+        cookie.name.includes("-auth-token") &&
+        cookie.value.length > 0
+    );
+});
+
+/**
+ * Confirms via Supabase Auth (`getUser()`) when a `profiles` row is missing.
+ * Recovers valid newly signed-up users instead of signing them out on a transient race,
+ * and returns `false` only when the auth user itself is deleted/invalid.
+ */
+export const verifyOrRecoverMissingProfile = cache(
+  async (): Promise<boolean> => {
+    const supabase = await getCachedServerClient();
+    const {
+      data: { user },
+      error,
+    } = await supabase.auth.getUser();
+
+    if (error || !user) {
+      return false;
+    }
+
+    await ensureUserProfile(supabase, user);
+    return true;
+  }
+);
 
 export interface ServerAuthIdentity {
   id: string;
