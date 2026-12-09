@@ -18,8 +18,13 @@ function isAuthRoute(pathname: string): boolean {
   );
 }
 
-function isApiRoute(pathname: string): boolean {
-  return pathname === "/api" || pathname.startsWith("/api/");
+function isBypassedRoute(pathname: string): boolean {
+  return (
+    pathname === "/api" ||
+    pathname.startsWith("/api/") ||
+    pathname === "/auth/signout" ||
+    pathname.startsWith("/auth/signout/")
+  );
 }
 
 function hasSupabaseAuthCookie(request: NextRequest): boolean {
@@ -43,8 +48,9 @@ export function sanitizeRedirectPath(
 export async function updateSession(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
 
-  // Sensitive API routes enforce strict remote supabase.auth.getUser() directly.
-  if (isApiRoute(pathname)) {
+  // Sensitive API routes enforce strict remote supabase.auth.getUser() directly,
+  // and /auth/signout clears cookies directly without extra auth overhead.
+  if (isBypassedRoute(pathname)) {
     return NextResponse.next({ request });
   }
 

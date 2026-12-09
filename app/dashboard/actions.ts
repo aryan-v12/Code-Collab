@@ -2,11 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import {
-  ensureUserProfile,
-  generateShortCode,
-  normalizeInviteCode,
-} from "@/lib/sessions/helpers";
+import { generateShortCode, normalizeInviteCode } from "@/lib/sessions/helpers";
 import { isSessionLanguage } from "@/lib/supabase/database.types";
 import { createClient, getCachedAuthIdentity } from "@/lib/supabase/server";
 
@@ -42,7 +38,6 @@ export async function createSessionAction(
 
   let createdSessionId: string | null = null;
   let lastError: string | null = null;
-  let profileBackfilled = false;
 
   for (let attempt = 0; attempt < 3; attempt += 1) {
     const shortCode = generateShortCode();
@@ -62,14 +57,15 @@ export async function createSessionAction(
       break;
     }
 
-    if (error?.code === "23503" && !profileBackfilled) {
-      profileBackfilled = true;
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
-      if (user) {
-        await ensureUserProfile(supabase, user);
-        continue;
+    if (error?.code === "23503") {
+      const { data: profile, error: profileError } = await supabase
+        .from("profiles")
+        .select("id")
+        .eq("id", identity.id)
+        .maybeSingle();
+      if (!profileError && !profile) {
+        await supabase.auth.signOut({ scope: "local" }).catch(() => {});
+        redirect("/login");
       }
     }
 
@@ -127,22 +123,21 @@ export async function joinSessionAction(
     redirect("/login?next=/dashboard");
   }
 
-  let { data, error } = await supabase.rpc("join_session", {
-    p_short_code: inviteCode,
-  });
-
-  if (error?.code === "23503") {
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-    if (user) {
-      await ensureUserProfile(supabase, user);
-      const retry = await supabase.rpc("join_session", {
+  const [{ data: profile, error: profileError }, { data, error }] =
+    await Promise.all([
+      supabase
+        .from("profiles")
+        .select("id")
+        .eq("id", identity.id)
+        .maybeSingle(),
+      supabase.rpc("join_session", {
         p_short_code: inviteCode,
-      });
-      data = retry.data;
-      error = retry.error;
-    }
+      }),
+    ]);
+
+  if ((!profileError && !profile) || error?.code === "23503") {
+    await supabase.auth.signOut({ scope: "local" }).catch(() => {});
+    redirect("/login");
   }
 
   if (error || !data || data.length === 0) {

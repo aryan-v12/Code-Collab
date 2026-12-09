@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { clearDashboardSessionsCache } from "@/components/dashboard/active-sessions-client";
 import { BrandMark } from "@/components/ui/brand-logo";
 import { LoaderCircleIcon } from "@/components/ui/icons";
@@ -48,6 +48,10 @@ export function AuthForm({ mode }: AuthFormProps) {
 
   const isSignup = mode === "signup";
   const busy = loading || googleLoading;
+
+  useEffect(() => {
+    clearDashboardSessionsCache();
+  }, []);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();

@@ -7,7 +7,7 @@ import type {
   SessionParticipantItem,
   SessionSnapshotData,
 } from "@/lib/sessions/editor-types";
-import { ensureUserProfile, isValidUuid } from "@/lib/sessions/helpers";
+import { isValidUuid } from "@/lib/sessions/helpers";
 import {
   getCachedAuthIdentity,
   getCachedServerClient,
@@ -65,25 +65,32 @@ export async function SessionWorkspaceLoader({
     );
   }
 
-  const [{ data: membership }, { data: session }, { data: existingProfile }] =
-    await Promise.all([
-      supabase
-        .from("session_participants")
-        .select("role")
-        .eq("session_id", sessionId)
-        .eq("user_id", identity.id)
-        .maybeSingle(),
-      supabase
-        .from("sessions")
-        .select("id, title, language, host_id, is_active")
-        .eq("id", sessionId)
-        .maybeSingle(),
-      supabase
-        .from("profiles")
-        .select("id")
-        .eq("id", identity.id)
-        .maybeSingle(),
-    ]);
+  const [
+    { data: membership },
+    { data: session },
+    { data: existingProfile, error: profileError },
+  ] = await Promise.all([
+    supabase
+      .from("session_participants")
+      .select("role")
+      .eq("session_id", sessionId)
+      .eq("user_id", identity.id)
+      .maybeSingle(),
+    supabase
+      .from("sessions")
+      .select("id, title, language, host_id, is_active")
+      .eq("id", sessionId)
+      .maybeSingle(),
+    supabase
+      .from("profiles")
+      .select("id")
+      .eq("id", identity.id)
+      .maybeSingle(),
+  ]);
+
+  if (!profileError && !existingProfile) {
+    redirect("/auth/signout");
+  }
 
   if (!membership || !session) {
     return (
@@ -101,14 +108,6 @@ export async function SessionWorkspaceLoader({
         message="This coding session has already ended and is closed."
       />
     );
-  }
-
-  if (!existingProfile) {
-    await ensureUserProfile(supabase, {
-      id: identity.id,
-      email: identity.email ?? undefined,
-      user_metadata: identity.userMetadata ?? null,
-    });
   }
 
   const isHost = session.host_id === identity.id;

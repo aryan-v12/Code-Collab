@@ -4,7 +4,6 @@ import {
   type DashboardSessionItem,
 } from "@/components/dashboard/active-sessions-client";
 import { LogOutIcon } from "@/components/ui/icons";
-import { ensureUserProfile } from "@/lib/sessions/helpers";
 import {
   getCachedAuthIdentity,
   getCachedServerClient,
@@ -27,11 +26,15 @@ export async function DashboardUserBar() {
     redirect("/login?next=/dashboard");
   }
 
-  const { data: profile } = await supabase
+  const { data: profile, error: profileError } = await supabase
     .from("profiles")
     .select("full_name, avatar_url")
     .eq("id", identity.id)
     .maybeSingle();
+
+  if (!profileError && !profile) {
+    redirect("/auth/signout");
+  }
 
   const avatarUrl =
     profile?.avatar_url ||
@@ -108,31 +111,29 @@ export async function DashboardActiveSessions() {
   }
 
   // Parallelized single-round-trip data fetch for active sessions + host codes
-  const [{ data: profile }, { data: participations }, { data: hostCodes }] =
-    await Promise.all([
-      supabase
-        .from("profiles")
-        .select("id")
-        .eq("id", identity.id)
-        .maybeSingle(),
-      supabase
-        .from("session_participants")
-        .select(
-          "role, joined_at, sessions(id, title, language, host_id, is_active, last_activity_at)"
-        )
-        .eq("user_id", identity.id)
-        .order("joined_at", { ascending: false })
-        .limit(12),
-      supabase.rpc("get_host_invite_codes", { p_session_ids: null }),
-    ]);
+  const [
+    { data: profile, error: profileError },
+    { data: participations },
+    { data: hostCodes },
+  ] = await Promise.all([
+    supabase
+      .from("profiles")
+      .select("id")
+      .eq("id", identity.id)
+      .maybeSingle(),
+    supabase
+      .from("session_participants")
+      .select(
+        "role, joined_at, sessions(id, title, language, host_id, is_active, last_activity_at)"
+      )
+      .eq("user_id", identity.id)
+      .order("joined_at", { ascending: false })
+      .limit(12),
+    supabase.rpc("get_host_invite_codes", { p_session_ids: null }),
+  ]);
 
-  if (!profile) {
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-    if (user) {
-      await ensureUserProfile(supabase, user);
-    }
+  if (!profileError && !profile) {
+    redirect("/auth/signout");
   }
 
   const hostCodeMap = new Map<string, string>();

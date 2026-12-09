@@ -42,6 +42,7 @@ import type {
   YjsUpdatePayload,
 } from "@/lib/sessions/editor-types";
 import { createClient } from "@/lib/supabase/client";
+import { signOutDeletedUserAndRedirect } from "@/lib/supabase/client-session-guard";
 import {
   SESSION_LANGUAGES,
   isSessionLanguage,
@@ -301,6 +302,43 @@ export function SessionWorkspace({
       shortCode: inviteCode,
     });
   }, [currentUserId, inviteCode, isHost, language, session.id, session.title]);
+
+  useEffect(() => {
+    let lastCheckedAt = 0;
+
+    const verifyProfileActive = async (force = false) => {
+      const now = Date.now();
+      if (!force && now - lastCheckedAt < 5000) {
+        return;
+      }
+      lastCheckedAt = now;
+
+      try {
+        const supabase = createClient();
+        const { data: profile, error: profileError } = await supabase
+          .from("profiles")
+          .select("id")
+          .eq("id", currentUserId)
+          .maybeSingle();
+
+        if (!profileError && !profile) {
+          await signOutDeletedUserAndRedirect();
+        }
+      } catch {
+        // Ignore transient network failures
+      }
+    };
+
+    void verifyProfileActive(true);
+
+    const handleFocus = () => {
+      void verifyProfileActive(false);
+    };
+    window.addEventListener("focus", handleFocus);
+    return () => {
+      window.removeEventListener("focus", handleFocus);
+    };
+  }, [currentUserId]);
 
   // Guard against Next.js Activity / browser bfcache retaining transient navigation states
   useEffect(() => {
@@ -795,6 +833,11 @@ export function SessionWorkspace({
           stdin: terminalStdin,
         }),
       });
+
+      if (response.status === 401) {
+        await signOutDeletedUserAndRedirect();
+        return;
+      }
 
       const payload = (await response.json()) as Partial<CodeRunResult> & {
         error?: string;

@@ -5,7 +5,7 @@ import type {
   AiReviewResult,
   AiReviewSeverity,
 } from "@/lib/sessions/editor-types";
-import { ensureUserProfile, isValidUuid } from "@/lib/sessions/helpers";
+import { isValidUuid } from "@/lib/sessions/helpers";
 import { exceedsMaxCodeBytes } from "@/lib/sessions/validation";
 import {
   isSessionLanguage,
@@ -277,12 +277,25 @@ export async function POST(request: Request) {
       );
     }
 
-    const { data: membership, error: memberError } = await supabase
-      .from("session_participants")
-      .select("role")
-      .eq("session_id", sessionId)
-      .eq("user_id", user.id)
-      .maybeSingle();
+    const [
+      { data: profile, error: profileError },
+      { data: membership, error: memberError },
+    ] = await Promise.all([
+      supabase.from("profiles").select("id").eq("id", user.id).maybeSingle(),
+      supabase
+        .from("session_participants")
+        .select("role")
+        .eq("session_id", sessionId)
+        .eq("user_id", user.id)
+        .maybeSingle(),
+    ]);
+
+    if (!profileError && !profile) {
+      return NextResponse.json(
+        { error: "Authentication required." },
+        { status: 401 }
+      );
+    }
 
     if (memberError || !membership) {
       return NextResponse.json(
@@ -311,8 +324,6 @@ export async function POST(request: Request) {
     let preResetAt: string | null = null;
 
     if (!usingByok) {
-      await ensureUserProfile(supabase, user);
-
       const { data: preQuotaRows, error: preQuotaError } = await supabase.rpc(
         "get_ai_review_quota",
         { p_daily_limit: DAILY_AI_REVIEW_LIMIT }

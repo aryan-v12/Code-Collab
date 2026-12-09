@@ -136,27 +136,37 @@ export async function POST(request: Request) {
       );
     }
 
-    if (sessionId) {
-      if (!isValidUuid(sessionId)) {
-        return NextResponse.json(
-          { error: "Invalid sessionId format." },
-          { status: 400 }
-        );
-      }
+    if (sessionId && !isValidUuid(sessionId)) {
+      return NextResponse.json(
+        { error: "Invalid sessionId format." },
+        { status: 400 }
+      );
+    }
 
-      const { data: membership } = await supabase
-        .from("session_participants")
-        .select("role")
-        .eq("session_id", sessionId)
-        .eq("user_id", user.id)
-        .maybeSingle();
+    const [profileResult, membershipResult] = await Promise.all([
+      supabase.from("profiles").select("id").eq("id", user.id).maybeSingle(),
+      sessionId
+        ? supabase
+            .from("session_participants")
+            .select("role")
+            .eq("session_id", sessionId)
+            .eq("user_id", user.id)
+            .maybeSingle()
+        : Promise.resolve({ data: null }),
+    ]);
 
-      if (!membership) {
-        return NextResponse.json(
-          { error: "Only session participants can run session code." },
-          { status: 403 }
-        );
-      }
+    if (!profileResult.error && !profileResult.data) {
+      return NextResponse.json(
+        { error: "Authentication required." },
+        { status: 401 }
+      );
+    }
+
+    if (sessionId && !membershipResult.data) {
+      return NextResponse.json(
+        { error: "Only session participants can run session code." },
+        { status: 403 }
+      );
     }
 
     const retryAfterMs = checkAndRecordRunRateLimit(user.id);

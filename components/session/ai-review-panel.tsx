@@ -15,6 +15,7 @@ import type {
   SelectedCodeRange,
 } from "@/lib/sessions/editor-types";
 import { exceedsMaxCodeBytes } from "@/lib/sessions/validation";
+import { signOutDeletedUserAndRedirect } from "@/lib/supabase/client-session-guard";
 import type { SessionLanguage } from "@/lib/supabase/database.types";
 
 const USER_GEMINI_KEY_STORAGE = "codecollab_user_gemini_api_key";
@@ -245,6 +246,11 @@ export function AiReviewPanel({
           selectionEndLine,
         }),
       });
+
+      if (response.status === 401) {
+        await signOutDeletedUserAndRedirect();
+        return;
+      }
 
       const payload = (await response.json()) as Partial<AiReviewResult> & {
         error?: string;

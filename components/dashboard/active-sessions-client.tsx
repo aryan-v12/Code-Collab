@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useSyncExternalStore } from "react";
 import { CopyCodeButton } from "@/components/session/copy-code-button";
 import { createClient } from "@/lib/supabase/client";
+import { signOutDeletedUserAndRedirect } from "@/lib/supabase/client-session-guard";
 import {
   SESSION_LANGUAGES,
   type SessionLanguage,
@@ -262,7 +263,12 @@ export function ActiveSessionsClient({
   const revalidateSessions = useCallback(async () => {
     try {
       const supabase = createClient();
-      const [{ data: participations }, { data: hostCodes }] = await Promise.all([
+      const [
+        { data: profile, error: profileError },
+        { data: participations },
+        { data: hostCodes },
+      ] = await Promise.all([
+        supabase.from("profiles").select("id").eq("id", userId).maybeSingle(),
         supabase
           .from("session_participants")
           .select(
@@ -273,6 +279,12 @@ export function ActiveSessionsClient({
           .limit(12),
         supabase.rpc("get_host_invite_codes", { p_session_ids: null }),
       ]);
+
+      if (!profileError && !profile) {
+        clearDashboardSessionsCache();
+        await signOutDeletedUserAndRedirect();
+        return;
+      }
 
       if (!participations) return;
 
