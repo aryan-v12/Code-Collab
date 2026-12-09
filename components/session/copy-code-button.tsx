@@ -26,8 +26,8 @@ export function CopyCodeButton({
       onClick={handleCopy}
       className={`inline-flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium transition duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3B82F6]/40 active:scale-[0.99] ${
         copied
-          ? "border-[#10B981]/40 bg-[#10B981]/10 text-[#10B981]"
-          : "border-[#232329] bg-[#18181B] text-[#F4F4F5] hover:border-[#34343D] hover:bg-[#232329]"
+          ? "border-[#10B981]/40 bg-[#10B981]/10 text-[var(--signal-emerald)]"
+          : "border-[var(--border-hairline)] bg-[var(--bg-subtle)] text-[var(--ink-primary)] hover:border-[var(--border-strong)] hover:bg-[var(--border-hairline)]"
       }`}
     >
       {copied ? <CheckIcon size={14} /> : <CopyIcon size={14} />}

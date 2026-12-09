@@ -5,6 +5,10 @@ import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { invalidateDashboardCacheAction } from "@/app/dashboard/actions";
+import {
+  removeSessionFromDashboardCache,
+  upsertSessionInDashboardCache,
+} from "@/components/dashboard/active-sessions-client";
 import { AiReviewPanel } from "@/components/session/ai-review-panel";
 import { CopyCodeButton } from "@/components/session/copy-code-button";
 import { OutputTerminal } from "@/components/session/output-terminal";
@@ -20,6 +24,8 @@ import {
   TerminalIcon,
   Undo2Icon,
 } from "@/components/ui/icons";
+import { startRouteProgress } from "@/components/ui/route-progress-bar";
+import { ThemeToggle } from "@/components/ui/theme-toggle";
 import type {
   AiQuotaStatus,
   AwarenessUpdatePayload,
@@ -52,7 +58,7 @@ const CollaborativeEditor = dynamic(
   {
     ssr: false,
     loading: () => (
-      <div className="flex h-full min-h-[420px] flex-1 items-center justify-center bg-[#0A0A0B] font-mono text-xs text-[#71717A]">
+      <div className="flex h-full min-h-[420px] flex-1 items-center justify-center bg-[var(--bg-canvas)] font-mono text-xs text-[var(--ink-muted)]">
         Loading Monaco + Yjs collaborative editor...
       </div>
     ),
@@ -67,7 +73,7 @@ const VoiceCallBar = dynamic(
   {
     ssr: false,
     loading: () => (
-      <footer className="flex h-10 shrink-0 items-center justify-between border-t border-[#232329] bg-[#111113] px-4 text-xs text-[#71717A]">
+      <footer className="flex h-10 shrink-0 items-center justify-between border-t border-[var(--border-hairline)] bg-[var(--bg-surface)] px-4 text-xs text-[var(--ink-muted)]">
         <span>Loading audio voice bar...</span>
       </footer>
     ),
@@ -85,6 +91,18 @@ function buildExportFilename(title: string, extension: string): string {
     .replace(/^-+|-+$/g, "")
     .slice(0, 40);
   return `${slug || "main"}${extension}`;
+}
+
+function withTimeout<T>(
+  promise: Promise<T>,
+  timeoutMs: number
+): Promise<T | null> {
+  return Promise.race([
+    promise.catch(() => null),
+    new Promise<null>((resolve) => {
+      window.setTimeout(() => resolve(null), timeoutMs);
+    }),
+  ]);
 }
 
 interface SessionWorkspaceProps {
@@ -251,6 +269,7 @@ export function SessionWorkspace({
   const triggerSessionEndedNotice = useCallback(
     (supabase: ReturnType<typeof createClient>) => {
       setEndedNotice(true);
+      removeSessionFromDashboardCache(currentUserId, session.id);
       isChannelSubscribedRef.current = false;
       if (channelRef.current) {
         void supabase.removeChannel(channelRef.current);
@@ -260,15 +279,28 @@ export function SessionWorkspace({
         window.clearTimeout(redirectTimerRef.current);
       }
       redirectTimerRef.current = window.setTimeout(() => {
-        void invalidateDashboardCacheAction()
-          .catch(() => {})
-          .finally(() => {
-            router.push("/dashboard?notice=session_ended");
-          });
+        startRouteProgress();
+        void invalidateDashboardCacheAction().catch(() => {});
+        router.push("/dashboard?notice=session_ended");
       }, 1500);
     },
-    [router]
+    [currentUserId, router, session.id]
   );
+
+  useEffect(() => {
+    router.prefetch("/dashboard");
+  }, [router]);
+
+  useEffect(() => {
+    upsertSessionInDashboardCache(currentUserId, {
+      id: session.id,
+      title: session.title,
+      language,
+      role: isHost ? "host" : "editor",
+      isHost,
+      shortCode: inviteCode,
+    });
+  }, [currentUserId, inviteCode, isHost, language, session.id, session.title]);
 
   // Guard against Next.js Activity / browser bfcache retaining transient navigation states
   useEffect(() => {
@@ -636,54 +668,83 @@ export function SessionWorkspace({
     if (!isHost || isEnding) return;
     setActionError(null);
     setIsEnding(true);
+    let navigating = false;
 
     try {
-      // Save final editor snapshot before setting is_active = false
-      await editorHandleRef.current?.saveSnapshotNow(true);
-
       const supabase = createClient();
-      const { error: updateError } = await supabase
-        .from("sessions")
-        .update({ is_active: false })
-        .eq("id", session.id);
+      const activeChannel = channelRef.current;
 
-      if (updateError) {
-        setActionError(updateError.message);
-        setIsEnding(false);
+      const snapshotPromise = editorHandleRef.current
+        ? withTimeout(editorHandleRef.current.saveSnapshotNow(true), 1200)
+        : Promise.resolve(null);
+
+      const deactivatePromise = Promise.resolve(
+        supabase
+          .from("sessions")
+          .update({ is_active: false })
+          .eq("id", session.id)
+      );
+
+      const broadcastPromise = activeChannel
+        ? activeChannel
+            .send({
+              type: "broadcast",
+              event: "session_ended",
+              payload: {
+                sessionId: session.id,
+                endedBy: currentUserId,
+              },
+            })
+            .catch(() => null)
+        : Promise.resolve(null);
+
+      const [, deactivateResult] = await Promise.allSettled([
+        snapshotPromise,
+        deactivatePromise,
+        broadcastPromise,
+      ]);
+
+      if (deactivateResult.status === "rejected") {
+        setActionError("Failed to deactivate session.");
         return;
       }
 
-      if (channelRef.current) {
-        await channelRef.current.send({
-          type: "broadcast",
-          event: "session_ended",
-          payload: {
-            sessionId: session.id,
-            endedBy: currentUserId,
-          },
-        });
-        isChannelSubscribedRef.current = false;
-        await supabase.removeChannel(channelRef.current);
-        channelRef.current = null;
+      if (deactivateResult.value.error) {
+        setActionError(deactivateResult.value.error.message);
+        return;
       }
 
+      isChannelSubscribedRef.current = false;
+      if (activeChannel) {
+        if (channelRef.current === activeChannel) {
+          channelRef.current = null;
+        }
+        void supabase.removeChannel(activeChannel);
+      }
+
+      removeSessionFromDashboardCache(currentUserId, session.id);
+      void invalidateDashboardCacheAction().catch(() => {});
+      navigating = true;
       setShowEndModal(false);
-      setIsEnding(false);
-      await invalidateDashboardCacheAction().catch(() => {});
+      startRouteProgress();
       router.push("/dashboard");
     } catch (err) {
       setActionError(
         err instanceof Error ? err.message : "Failed to end session."
       );
-      setIsEnding(false);
+    } finally {
+      if (!navigating) {
+        setIsEnding(false);
+      }
     }
   }
 
   async function handleBackToDashboard() {
+    startRouteProgress();
     if (editorHandleRef.current) {
-      await editorHandleRef.current.saveSnapshotNow(false);
+      await withTimeout(editorHandleRef.current.saveSnapshotNow(false), 1200);
     }
-    await invalidateDashboardCacheAction().catch(() => {});
+    void invalidateDashboardCacheAction().catch(() => {});
     router.push("/dashboard");
   }
 
@@ -805,36 +866,46 @@ export function SessionWorkspace({
     if (isHost || isLeaving) return;
     setActionError(null);
     setIsLeaving(true);
+    let navigating = false;
 
     try {
-      await editorHandleRef.current?.saveSnapshotNow(false);
       const supabase = createClient();
-      const { error: deleteError } = await supabase
-        .from("session_participants")
-        .delete()
-        .eq("session_id", session.id)
-        .eq("user_id", currentUserId);
+      const [, deleteResult] = await Promise.all([
+        editorHandleRef.current
+          ? withTimeout(editorHandleRef.current.saveSnapshotNow(false), 800)
+          : Promise.resolve(null),
+        supabase
+          .from("session_participants")
+          .delete()
+          .eq("session_id", session.id)
+          .eq("user_id", currentUserId),
+      ]);
 
-      if (deleteError) {
-        setActionError(deleteError.message);
-        setIsLeaving(false);
+      if (deleteResult.error) {
+        setActionError(deleteResult.error.message);
         return;
       }
 
       isChannelSubscribedRef.current = false;
-      if (channelRef.current) {
-        await supabase.removeChannel(channelRef.current);
+      const activeChannel = channelRef.current;
+      if (activeChannel) {
         channelRef.current = null;
+        void supabase.removeChannel(activeChannel);
       }
 
-      setIsLeaving(false);
-      await invalidateDashboardCacheAction().catch(() => {});
+      removeSessionFromDashboardCache(currentUserId, session.id);
+      void invalidateDashboardCacheAction().catch(() => {});
+      navigating = true;
+      startRouteProgress();
       router.push("/dashboard?notice=left_session");
     } catch (err) {
       setActionError(
         err instanceof Error ? err.message : "Unable to leave session."
       );
-      setIsLeaving(false);
+    } finally {
+      if (!navigating) {
+        setIsLeaving(false);
+      }
     }
   }
 
@@ -849,8 +920,8 @@ export function SessionWorkspace({
           : "Synced";
 
   return (
-    <div className="flex h-screen flex-col overflow-hidden bg-[#0A0A0B] text-[#F4F4F5]">
-      <header className="flex min-h-12 shrink-0 flex-wrap items-center justify-between gap-3 border-b border-[#232329] bg-[#111113] px-3 py-1.5 sm:px-4">
+    <div className="flex h-screen flex-col overflow-hidden bg-[var(--bg-canvas)] text-[var(--ink-primary)]">
+      <header className="flex min-h-12 shrink-0 flex-wrap items-center justify-between gap-3 border-b border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 py-1.5 sm:px-4">
         <div className="flex min-w-0 items-center gap-2.5">
           <button
             type="button"
@@ -862,13 +933,13 @@ export function SessionWorkspace({
           </button>
           <div className="min-w-0">
             <div className="flex items-center gap-2">
-              <h1 className="truncate text-sm font-semibold text-[#F4F4F5]">
+              <h1 className="truncate text-sm font-semibold tracking-[-0.02em] text-[var(--ink-primary)]">
                 {session.title}
               </h1>
-              <span className="rounded-md border border-[#232329] bg-[#18181B] px-2 py-0.5 font-mono text-[11px] text-[#A1A1AA]">
+              <span className="rounded-md border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-2 py-0.5 font-mono text-[11px] text-[var(--ink-secondary)]">
                 {languageInfo.label}
               </span>
-              <span className="hidden text-[11px] text-[#71717A] sm:inline">
+              <span className="hidden text-[11px] text-[var(--ink-muted)] sm:inline">
                 {isHost ? "Host" : "Participant"}
               </span>
             </div>
@@ -876,8 +947,8 @@ export function SessionWorkspace({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center gap-1.5 rounded-md border border-[#232329] bg-[#0A0A0B] px-2.5 py-1 text-xs tabular-nums text-[#A1A1AA]">
-            <span className="h-1.5 w-1.5 rounded-full bg-[#10B981]" />
+          <div className="flex items-center gap-1.5 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-2.5 py-1 text-xs tabular-nums text-[var(--ink-secondary)]">
+            <span className="h-1.5 w-1.5 rounded-full bg-[var(--signal-emerald)]" />
             <span>
               {participants.length}{" "}
               {participants.length === 1 ? "participant" : "participants"}
@@ -904,11 +975,13 @@ export function SessionWorkspace({
             ) : null}
           </button>
 
+          <ThemeToggle compact />
+
           {isHost && inviteCode ? (
             <>
               <div
                 data-testid="host-invite-badge"
-                className="inline-flex h-8 items-center rounded-md border border-[#10B981]/30 bg-[#10B981]/10 px-2.5 font-mono text-xs text-[#10B981]"
+                className="inline-flex h-8 items-center rounded-md border border-[#10B981]/30 bg-[#10B981]/10 px-2.5 font-mono text-xs text-[var(--signal-emerald)]"
               >
                 <span>Invite Code: {inviteCode}</span>
               </div>
@@ -930,7 +1003,7 @@ export function SessionWorkspace({
               type="button"
               onClick={handleLeaveSession}
               disabled={isLeaving || endedNotice}
-              className="inline-flex h-8 items-center gap-1.5 rounded-md border border-[#232329] bg-[#18181B] px-3 text-xs font-medium text-[#F4F4F5] transition duration-150 hover:border-[#F43F5E]/40 hover:bg-[#F43F5E]/10 hover:text-[#F43F5E] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3B82F6]/40 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50"
+              className="inline-flex h-8 items-center gap-1.5 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-3 text-xs font-medium text-[var(--ink-primary)] transition duration-150 hover:border-[#F43F5E]/40 hover:bg-[#F43F5E]/10 hover:text-[var(--signal-crimson)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3B82F6]/40 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50"
             >
               {isLeaving ? (
                 <LoaderCircleIcon size={13} className="animate-spin" />
@@ -944,7 +1017,7 @@ export function SessionWorkspace({
       {actionError ? (
         <div
           role="alert"
-          className="shrink-0 border-b border-[#F43F5E]/30 bg-[#F43F5E]/10 px-4 py-2 text-xs text-[#F43F5E] sm:px-5"
+          className="shrink-0 border-b border-[#F43F5E]/30 bg-[#F43F5E]/10 px-4 py-2 text-xs text-[var(--signal-crimson)] sm:px-5"
         >
           {actionError}
         </div>
@@ -954,7 +1027,7 @@ export function SessionWorkspace({
         <div
           role="status"
           data-testid="inactivity-warning-banner"
-          className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[#F59E0B]/35 bg-[#F59E0B]/10 px-4 py-2 text-xs text-[#F59E0B] sm:px-5"
+          className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[#F59E0B]/35 bg-[#F59E0B]/10 px-4 py-2 text-xs text-[var(--signal-amber)] sm:px-5"
         >
           <span>
             You have been inactive for 30 minutes. Edit code, send a message, or
@@ -972,9 +1045,9 @@ export function SessionWorkspace({
 
       <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
         <section className="flex min-h-0 min-w-0 flex-1 flex-col">
-          <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[#232329] bg-[#0A0A0B] px-3 py-1.5 text-xs text-[#A1A1AA] sm:px-4">
+          <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3 py-1.5 text-xs text-[var(--ink-secondary)] sm:px-4">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="rounded-md border border-[#232329] bg-[#111113] px-2 py-0.5 font-mono text-[#F4F4F5]">
+              <span className="rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2 py-0.5 font-mono text-[var(--ink-primary)]">
                 main{languageInfo.extension}
               </span>
               <label className="sr-only" htmlFor="workspace-language-select">
@@ -986,7 +1059,7 @@ export function SessionWorkspace({
                 value={language}
                 onChange={(e) => void handleLanguageChange(e.target.value)}
                 disabled={endedNotice}
-                className="h-7 rounded-md border border-[#232329] bg-[#18181B] px-2 font-mono text-xs text-[#F4F4F5] transition duration-150 hover:border-[#34343D] focus-visible:border-[#3B82F6] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3B82F6]/40 disabled:cursor-not-allowed disabled:opacity-50"
+                className="h-7 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-2 font-mono text-xs text-[var(--ink-primary)] transition duration-150 hover:border-[var(--border-strong)] focus-visible:border-[var(--signal-blue)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3B82F6]/40 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {SESSION_LANGUAGES.map((lang) => (
                   <option key={lang.value} value={lang.value}>
@@ -1025,7 +1098,7 @@ export function SessionWorkspace({
                 onClick={() => void handleRunCode()}
                 disabled={isRunningCode || endedNotice}
                 title="Run Code (Ctrl+Enter / Cmd+Enter)"
-                className="inline-flex h-7 items-center gap-1.5 rounded-md border border-[#10B981]/40 bg-[#10B981]/15 px-2.5 text-[11px] font-medium text-[#10B981] transition duration-150 hover:bg-[#10B981]/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3B82F6]/40 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50"
+                className="inline-flex h-7 items-center gap-1.5 rounded-md border border-[#10B981]/40 bg-[#10B981]/15 px-2.5 text-[11px] font-medium text-[var(--signal-emerald)] transition duration-150 hover:bg-[#10B981]/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3B82F6]/40 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {isRunningCode ? (
                   <LoaderCircleIcon size={12} className="animate-spin" />
@@ -1045,10 +1118,10 @@ export function SessionWorkspace({
               <span
                 className={`font-mono text-[11px] tabular-nums ${
                   saveStatus.error
-                    ? "text-[#F43F5E]"
+                    ? "text-[var(--signal-crimson)]"
                     : saveStatus.isDirty
-                      ? "text-[#F59E0B]"
-                      : "text-[#71717A]"
+                      ? "text-[var(--signal-amber)]"
+                      : "text-[var(--ink-muted)]"
                 }`}
                 title={saveStatus.error ?? undefined}
               >
@@ -1108,9 +1181,9 @@ export function SessionWorkspace({
         </section>
 
         {sidebarOpen ? (
-          <aside className="flex h-72 w-full shrink-0 flex-col border-t border-[#232329] bg-[#111113] lg:h-auto lg:w-80 lg:border-l lg:border-t-0">
-            <div className="shrink-0 border-b border-[#232329] p-3">
-              <h2 className="text-xs font-semibold text-[#F4F4F5]">
+          <aside className="flex h-72 w-full shrink-0 flex-col border-t border-[var(--border-hairline)] bg-[var(--bg-surface)] lg:h-auto lg:w-80 lg:border-l lg:border-t-0">
+            <div className="shrink-0 border-b border-[var(--border-hairline)] p-3">
+              <h2 className="text-xs font-semibold text-[var(--ink-primary)]">
                 Participants
               </h2>
               <ul className="mt-2 max-h-28 space-y-1.5 overflow-y-auto">
@@ -1119,12 +1192,12 @@ export function SessionWorkspace({
                   return (
                     <li
                       key={member.userId}
-                      className="flex items-center justify-between rounded-md border border-[#232329] bg-[#0A0A0B] px-2.5 py-1.5 text-xs"
+                      className="flex items-center justify-between rounded-md border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-2.5 py-1.5 text-xs"
                     >
-                      <span className="flex min-w-0 items-center gap-2 font-medium text-[#F4F4F5]">
+                      <span className="flex min-w-0 items-center gap-2 font-medium text-[var(--ink-primary)]">
                         <span
                           className={`h-1.5 w-1.5 shrink-0 rounded-full ${
-                            isOnline ? "bg-[#10B981]" : "bg-[#71717A]"
+                            isOnline ? "bg-[var(--signal-emerald)]" : "bg-[var(--ink-muted)]"
                           }`}
                         />
                         <span className="truncate">
@@ -1132,7 +1205,7 @@ export function SessionWorkspace({
                           {member.userId === currentUserId ? " (you)" : ""}
                         </span>
                       </span>
-                      <span className="ml-2 shrink-0 rounded border border-[#232329] bg-[#18181B] px-1.5 py-0.5 text-[10px] capitalize text-[#A1A1AA]">
+                      <span className="ml-2 shrink-0 rounded border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-1.5 py-0.5 text-[10px] capitalize text-[var(--ink-secondary)]">
                         {member.role}
                       </span>
                     </li>
@@ -1141,8 +1214,8 @@ export function SessionWorkspace({
               </ul>
             </div>
 
-            <div className="border-b border-[#232329] bg-[#111113] p-1.5">
-              <div className="grid grid-cols-2 rounded-md border border-[#232329] bg-[#0A0A0B] p-0.5">
+            <div className="border-b border-[var(--border-hairline)] bg-[var(--bg-surface)] p-1.5">
+              <div className="grid grid-cols-2 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-canvas)] p-0.5">
                 <button
                   type="button"
                   onClick={() => {
@@ -1151,8 +1224,8 @@ export function SessionWorkspace({
                   }}
                   className={`flex items-center justify-center gap-1.5 rounded px-2 py-1 text-xs font-medium transition duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3B82F6]/40 ${
                     sidebarTab === "chat"
-                      ? "bg-[#18181B] text-[#F4F4F5]"
-                      : "text-[#71717A] hover:text-[#F4F4F5]"
+                      ? "bg-[var(--bg-subtle)] text-[var(--ink-primary)]"
+                      : "text-[var(--ink-muted)] hover:text-[var(--ink-primary)]"
                   }`}
                 >
                   <span>Chat</span>
@@ -1167,12 +1240,12 @@ export function SessionWorkspace({
                   onClick={() => setSidebarTab("ai")}
                   className={`flex items-center justify-center gap-1.5 rounded px-2 py-1 text-xs font-medium transition duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3B82F6]/40 ${
                     sidebarTab === "ai"
-                      ? "bg-[#18181B] text-[#F4F4F5]"
-                      : "text-[#71717A] hover:text-[#F4F4F5]"
+                      ? "bg-[var(--bg-subtle)] text-[var(--ink-primary)]"
+                      : "text-[var(--ink-muted)] hover:text-[var(--ink-primary)]"
                   }`}
                 >
                   <span>AI Review</span>
-                  <span className="font-mono text-[10px] tabular-nums text-[#10B981]">
+                  <span className="font-mono text-[10px] tabular-nums text-[var(--signal-emerald)]">
                     {aiQuota.remainingQuota}/{aiQuota.dailyLimit}
                   </span>
                 </button>
@@ -1227,11 +1300,11 @@ export function SessionWorkspace({
           <div className="wb-card w-full max-w-md p-6">
             <h2
               id="end-session-dialog-title"
-              className="text-base font-semibold text-[#F4F4F5]"
+              className="text-base font-semibold tracking-[-0.02em] text-[var(--ink-primary)]"
             >
               End this coding session?
             </h2>
-            <p className="mt-2 text-sm leading-relaxed text-[#A1A1AA]">
+            <p className="mt-2 text-sm leading-relaxed text-[var(--ink-secondary)]">
               Your latest code snapshot will be saved, and all connected
               participants will be notified immediately and redirected to their
               dashboard.
@@ -1240,7 +1313,7 @@ export function SessionWorkspace({
             {actionError ? (
               <div
                 role="alert"
-                className="mt-4 rounded-md border border-[#F43F5E]/30 bg-[#F43F5E]/10 px-3 py-2 text-xs text-[#F43F5E]"
+                className="mt-4 rounded-md border border-[#F43F5E]/30 bg-[#F43F5E]/10 px-3 py-2 text-xs text-[var(--signal-crimson)]"
               >
                 {actionError}
               </div>
@@ -1259,7 +1332,7 @@ export function SessionWorkspace({
                 type="button"
                 onClick={handleConfirmEndSession}
                 disabled={isEnding}
-                className="inline-flex h-9 items-center gap-1.5 rounded-md bg-[#F43F5E] px-3.5 text-xs font-semibold text-white transition duration-150 hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F43F5E]/50 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50"
+                className="inline-flex h-9 items-center gap-1.5 rounded-md bg-[var(--signal-crimson)] px-3.5 text-xs font-semibold text-white transition duration-150 hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F43F5E]/50 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {isEnding ? (
                   <>
@@ -1281,24 +1354,22 @@ export function SessionWorkspace({
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 px-4"
         >
           <div className="wb-card w-full max-w-md border-[#F59E0B]/40 p-6 text-center">
-            <p className="font-mono text-xs font-medium text-[#F59E0B]">
+            <p className="font-mono text-xs font-medium text-[var(--signal-amber)]">
               Session Closed
             </p>
-            <h2 className="mt-2 text-lg font-semibold text-[#F4F4F5]">
+            <h2 className="mt-2 text-lg font-semibold tracking-[-0.02em] text-[var(--ink-primary)]">
               Session ended by host
             </h2>
-            <p className="mt-2 text-sm text-[#A1A1AA]">
+            <p className="mt-2 text-sm text-[var(--ink-secondary)]">
               The host has terminated this session. Redirecting you back to the
               dashboard...
             </p>
             <button
               type="button"
               onClick={() => {
-                void invalidateDashboardCacheAction()
-                  .catch(() => {})
-                  .finally(() => {
-                    router.push("/dashboard?notice=session_ended");
-                  });
+                startRouteProgress();
+                void invalidateDashboardCacheAction().catch(() => {});
+                router.push("/dashboard?notice=session_ended");
               }}
               className="wb-btn-primary mt-5 h-9 px-4 text-xs"
             >

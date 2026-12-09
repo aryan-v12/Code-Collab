@@ -38,7 +38,9 @@ export function generateShortCode(): string {
  */
 export async function ensureUserProfile(
   supabase: SupabaseClient<Database>,
-  user: User
+  user: Pick<User, "id" | "email"> & {
+    user_metadata?: Record<string, unknown> | null;
+  }
 ): Promise<void> {
   const metadata = user.user_metadata as Record<string, unknown> | undefined;
   const rawName =

@@ -8,7 +8,7 @@ import {
   normalizeInviteCode,
 } from "@/lib/sessions/helpers";
 import { isSessionLanguage } from "@/lib/supabase/database.types";
-import { createClient } from "@/lib/supabase/server";
+import { createClient, getCachedAuthIdentity } from "@/lib/supabase/server";
 
 export interface SessionActionState {
   error: string | null;
@@ -31,19 +31,18 @@ export async function createSessionAction(
     return { error: "Please choose a supported programming language." };
   }
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const [supabase, identity] = await Promise.all([
+    createClient(),
+    getCachedAuthIdentity(),
+  ]);
 
-  if (!user) {
+  if (!identity) {
     redirect("/login?next=/dashboard");
   }
 
-  await ensureUserProfile(supabase, user);
-
   let createdSessionId: string | null = null;
   let lastError: string | null = null;
+  let profileBackfilled = false;
 
   for (let attempt = 0; attempt < 3; attempt += 1) {
     const shortCode = generateShortCode();
@@ -53,7 +52,7 @@ export async function createSessionAction(
         short_code: shortCode,
         title: rawTitle,
         language: rawLanguage,
-        host_id: user.id,
+        host_id: identity.id,
       })
       .select("id")
       .single();
@@ -61,6 +60,17 @@ export async function createSessionAction(
     if (!error && data) {
       createdSessionId = data.id;
       break;
+    }
+
+    if (error?.code === "23503" && !profileBackfilled) {
+      profileBackfilled = true;
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+      if (user) {
+        await ensureUserProfile(supabase, user);
+        continue;
+      }
     }
 
     lastError = error?.message ?? "Failed to create coding session.";
@@ -78,7 +88,7 @@ export async function createSessionAction(
     .upsert(
       {
         session_id: createdSessionId,
-        user_id: user.id,
+        user_id: identity.id,
         role: "host",
       },
       { onConflict: "session_id,user_id" }
@@ -100,26 +110,40 @@ export async function joinSessionAction(
   _prevState: SessionActionState,
   formData: FormData
 ): Promise<SessionActionState> {
-  const inviteCode = normalizeInviteCode(String(formData.get("shortCode") ?? ""));
+  const inviteCode = normalizeInviteCode(
+    String(formData.get("shortCode") ?? "")
+  );
 
   if (!inviteCode) {
     return { error: "Enter the invite code shared by the session host." };
   }
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const [supabase, identity] = await Promise.all([
+    createClient(),
+    getCachedAuthIdentity(),
+  ]);
 
-  if (!user) {
+  if (!identity) {
     redirect("/login?next=/dashboard");
   }
 
-  await ensureUserProfile(supabase, user);
-
-  const { data, error } = await supabase.rpc("join_session", {
+  let { data, error } = await supabase.rpc("join_session", {
     p_short_code: inviteCode,
   });
+
+  if (error?.code === "23503") {
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    if (user) {
+      await ensureUserProfile(supabase, user);
+      const retry = await supabase.rpc("join_session", {
+        p_short_code: inviteCode,
+      });
+      data = retry.data;
+      error = retry.error;
+    }
+  }
 
   if (error || !data || data.length === 0) {
     return {

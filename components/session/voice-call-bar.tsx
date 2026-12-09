@@ -637,21 +637,21 @@ export function VoiceCallBar({
   return (
     <footer
       data-testid="voice-call-bar"
-      className="flex min-h-10 shrink-0 flex-wrap items-center justify-between gap-3 border-t border-[#232329] bg-[#111113] px-4 py-1.5 text-xs sm:px-5"
+      className="flex min-h-10 shrink-0 flex-wrap items-center justify-between gap-3 border-t border-[var(--border-hairline)] bg-[var(--bg-surface)] px-4 py-1.5 text-xs sm:px-5"
     >
       <div className="flex min-w-0 flex-wrap items-center gap-2.5">
-        <div className="flex items-center gap-2 rounded-md border border-[#232329] bg-[#0A0A0B] px-2.5 py-1">
+        <div className="flex items-center gap-2 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-2.5 py-1">
           <span
             className={`h-1.5 w-1.5 rounded-full ${
               effectiveJoined
-                ? "bg-[#10B981]"
+                ? "bg-[var(--signal-emerald)]"
                 : displayParticipants.length > 0
-                  ? "bg-[#F59E0B]"
-                  : "bg-[#71717A]"
+                  ? "bg-[var(--signal-amber)]"
+                  : "bg-[var(--ink-muted)]"
             }`}
           />
-          <span className="font-medium text-[#F4F4F5]">Voice Channel</span>
-          <span className="text-[11px] text-[#71717A]">Audio-only</span>
+          <span className="font-medium text-[var(--ink-primary)]">Voice Channel</span>
+          <span className="text-[11px] text-[var(--ink-muted)]">Audio-only</span>
         </div>
 
         {displayParticipants.length > 0 ? (
@@ -669,7 +669,7 @@ export function VoiceCallBar({
               return (
                 <li
                   key={member.peer_id}
-                  className="flex items-center gap-1.5 rounded-full border border-[#232329] bg-[#0A0A0B] py-0.5 pl-1 pr-2.5"
+                  className="flex items-center gap-1.5 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-canvas)] py-0.5 pl-1 pr-2.5"
                 >
                   {member.avatar_url ? (
                     // eslint-disable-next-line @next/next/no-img-element
@@ -678,15 +678,15 @@ export function VoiceCallBar({
                       alt={member.name}
                       className={`h-5 w-5 rounded-full object-cover transition duration-150 ${
                         speaking
-                          ? "ring-2 ring-[#10B981] ring-offset-1 ring-offset-[#0A0A0B]"
+                          ? "ring-2 ring-[var(--signal-emerald)] ring-offset-1 ring-offset-[var(--bg-canvas)]"
                           : ""
                       }`}
                     />
                   ) : (
                     <span
-                      className={`flex h-5 w-5 items-center justify-center rounded-full bg-[#18181B] text-[10px] font-semibold uppercase text-[#F4F4F5] ring-1 ring-[#232329] transition duration-150 ${
+                      className={`flex h-5 w-5 items-center justify-center rounded-full bg-[var(--bg-subtle)] text-[10px] font-semibold uppercase text-[var(--ink-primary)] ring-1 ring-[var(--border-hairline)] transition duration-150 ${
                         speaking
-                          ? "ring-2 ring-[#10B981] ring-offset-1 ring-offset-[#0A0A0B]"
+                          ? "ring-2 ring-[var(--signal-emerald)] ring-offset-1 ring-offset-[var(--bg-canvas)]"
                           : ""
                       }`}
                     >
@@ -694,34 +694,34 @@ export function VoiceCallBar({
                     </span>
                   )}
 
-                  <span className="max-w-[110px] truncate text-[11px] text-[#F4F4F5]">
+                  <span className="max-w-[110px] truncate text-[11px] text-[var(--ink-primary)]">
                     {member.name}
                     {isSelf ? " (you)" : ""}
                   </span>
 
                   {connStatus === "connected" ? (
-                    <span className="rounded border border-[#10B981]/30 bg-[#10B981]/10 px-1.5 py-0.2 font-mono text-[10px] font-medium text-[#10B981]">
+                    <span className="rounded border border-[#10B981]/30 bg-[#10B981]/10 px-1.5 py-0.2 font-mono text-[10px] font-medium text-[var(--signal-emerald)]">
                       Connected
                     </span>
                   ) : connStatus === "connecting" ? (
-                    <span className="rounded border border-[#F59E0B]/30 bg-[#F59E0B]/10 px-1.5 py-0.2 font-mono text-[10px] font-medium text-[#F59E0B]">
+                    <span className="rounded border border-[#F59E0B]/30 bg-[#F59E0B]/10 px-1.5 py-0.2 font-mono text-[10px] font-medium text-[var(--signal-amber)]">
                       Connecting
                     </span>
                   ) : null}
 
                   {muted ? (
-                    <span className="rounded border border-[#F43F5E]/30 bg-[#F43F5E]/10 px-1.5 font-mono text-[10px] font-medium text-[#F43F5E]">
+                    <span className="rounded border border-[#F43F5E]/30 bg-[#F43F5E]/10 px-1.5 font-mono text-[10px] font-medium text-[var(--signal-crimson)]">
                       Muted
                     </span>
                   ) : speaking ? (
-                    <span className="h-1.5 w-1.5 rounded-full bg-[#10B981]" />
+                    <span className="h-1.5 w-1.5 rounded-full bg-[var(--signal-emerald)]" />
                   ) : null}
                 </li>
               );
             })}
           </ul>
         ) : (
-          <span className="text-[11px] text-[#71717A]">
+          <span className="text-[11px] text-[var(--ink-muted)]">
             No one in voice yet. Join for audio-only pairing.
           </span>
         )}
@@ -731,7 +731,7 @@ export function VoiceCallBar({
         {voiceError ? (
           <span
             role="alert"
-            className="max-w-xs truncate rounded-md border border-[#F43F5E]/30 bg-[#F43F5E]/10 px-2.5 py-1 text-[11px] text-[#F43F5E]"
+            className="max-w-xs truncate rounded-md border border-[#F43F5E]/30 bg-[#F43F5E]/10 px-2.5 py-1 text-[11px] text-[var(--signal-crimson)]"
             title={voiceError}
           >
             {voiceError}
@@ -745,8 +745,8 @@ export function VoiceCallBar({
               onClick={handleToggleMute}
               className={`inline-flex h-7 items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium transition duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3B82F6]/40 active:scale-[0.99] ${
                 isMuted
-                  ? "border-[#F59E0B]/40 bg-[#F59E0B]/10 text-[#F59E0B] hover:bg-[#F59E0B]/20"
-                  : "border-[#232329] bg-[#18181B] text-[#F4F4F5] hover:border-[#34343D] hover:bg-[#232329]"
+                  ? "border-[#F59E0B]/40 bg-[#F59E0B]/10 text-[var(--signal-amber)] hover:bg-[#F59E0B]/20"
+                  : "border-[var(--border-hairline)] bg-[var(--bg-subtle)] text-[var(--ink-primary)] hover:border-[var(--border-strong)] hover:bg-[var(--border-hairline)]"
               }`}
             >
               {isMuted ? <MicOffIcon size={14} /> : <MicIcon size={14} />}
@@ -766,7 +766,7 @@ export function VoiceCallBar({
             type="button"
             onClick={() => void handleJoinVoice()}
             disabled={disabled || effectiveConnecting}
-            className="inline-flex h-7 items-center gap-1.5 rounded-md border border-[#10B981]/40 bg-[#10B981]/15 px-2.5 text-xs font-medium text-[#10B981] transition duration-150 hover:bg-[#10B981]/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3B82F6]/40 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50"
+            className="inline-flex h-7 items-center gap-1.5 rounded-md border border-[#10B981]/40 bg-[#10B981]/15 px-2.5 text-xs font-medium text-[var(--signal-emerald)] transition duration-150 hover:bg-[#10B981]/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3B82F6]/40 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50"
           >
             {effectiveConnecting ? (
               <LoaderCircleIcon size={14} className="animate-spin" />

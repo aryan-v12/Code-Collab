@@ -8,7 +8,10 @@ import type {
   SessionSnapshotData,
 } from "@/lib/sessions/editor-types";
 import { ensureUserProfile, isValidUuid } from "@/lib/sessions/helpers";
-import { createClient } from "@/lib/supabase/server";
+import {
+  getCachedAuthIdentity,
+  getCachedServerClient,
+} from "@/lib/supabase/server";
 
 interface SessionWorkspaceLoaderProps {
   params: Promise<{ id: string }>;
@@ -22,10 +25,10 @@ function AccessDeniedCard({
   message: string;
 }) {
   return (
-    <div className="flex min-h-screen items-center justify-center bg-[#0A0A0B] px-4">
+    <div className="flex min-h-screen items-center justify-center bg-[var(--bg-canvas)] px-4">
       <div className="wb-card w-full max-w-md p-6 text-center">
-        <h1 className="text-lg font-semibold text-[#F4F4F5]">{title}</h1>
-        <p className="mt-2 text-sm leading-relaxed text-[#A1A1AA]">{message}</p>
+        <h1 className="text-lg font-semibold text-[var(--ink-primary)]">{title}</h1>
+        <p className="mt-2 text-sm leading-relaxed text-[var(--ink-secondary)]">{message}</p>
         <Link
           href="/dashboard"
           prefetch={false}
@@ -44,12 +47,12 @@ export async function SessionWorkspaceLoader({
   const { id } = await params;
   const sessionId = decodeURIComponent(id);
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const [supabase, identity] = await Promise.all([
+    getCachedServerClient(),
+    getCachedAuthIdentity(),
+  ]);
 
-  if (!user) {
+  if (!identity) {
     redirect(`/login?next=${encodeURIComponent(`/session/${id}`)}`);
   }
 
@@ -62,21 +65,25 @@ export async function SessionWorkspaceLoader({
     );
   }
 
-  await ensureUserProfile(supabase, user);
-
-  const [{ data: membership }, { data: session }] = await Promise.all([
-    supabase
-      .from("session_participants")
-      .select("role")
-      .eq("session_id", sessionId)
-      .eq("user_id", user.id)
-      .maybeSingle(),
-    supabase
-      .from("sessions")
-      .select("id, title, language, host_id, is_active")
-      .eq("id", sessionId)
-      .maybeSingle(),
-  ]);
+  const [{ data: membership }, { data: session }, { data: existingProfile }] =
+    await Promise.all([
+      supabase
+        .from("session_participants")
+        .select("role")
+        .eq("session_id", sessionId)
+        .eq("user_id", identity.id)
+        .maybeSingle(),
+      supabase
+        .from("sessions")
+        .select("id, title, language, host_id, is_active")
+        .eq("id", sessionId)
+        .maybeSingle(),
+      supabase
+        .from("profiles")
+        .select("id")
+        .eq("id", identity.id)
+        .maybeSingle(),
+    ]);
 
   if (!membership || !session) {
     return (
@@ -96,7 +103,15 @@ export async function SessionWorkspaceLoader({
     );
   }
 
-  const isHost = session.host_id === user.id;
+  if (!existingProfile) {
+    await ensureUserProfile(supabase, {
+      id: identity.id,
+      email: identity.email ?? undefined,
+      user_metadata: identity.userMetadata ?? null,
+    });
+  }
+
+  const isHost = session.host_id === identity.id;
 
   const [
     inviteCodeResult,
@@ -144,7 +159,7 @@ export async function SessionWorkspaceLoader({
       : member.profiles;
     const name =
       profile?.full_name ||
-      (member.user_id === user.id ? user.email : null) ||
+      (member.user_id === identity.id ? identity.email : null) ||
       "Participant";
     return {
       userId: member.user_id,
@@ -154,12 +169,12 @@ export async function SessionWorkspaceLoader({
   });
 
   const currentUserParticipant = participantsResult.data?.find(
-    (member) => member.user_id === user.id
+    (member) => member.user_id === identity.id
   );
   const currentUserProfile = Array.isArray(currentUserParticipant?.profiles)
     ? currentUserParticipant.profiles[0]
     : currentUserParticipant?.profiles;
-  const userMetadata = user.user_metadata as Record<string, unknown> | undefined;
+  const userMetadata = identity.userMetadata;
   const currentUserAvatarUrl =
     currentUserProfile?.avatar_url ||
     (typeof userMetadata?.avatar_url === "string"
@@ -167,8 +182,8 @@ export async function SessionWorkspaceLoader({
       : null);
 
   const currentUserName =
-    participants.find((p) => p.userId === user.id)?.name ||
-    user.email?.split("@")[0] ||
+    participants.find((p) => p.userId === identity.id)?.name ||
+    identity.email?.split("@")[0] ||
     "Collaborator";
 
   const initialSnapshot: SessionSnapshotData = {
@@ -221,7 +236,7 @@ export async function SessionWorkspaceLoader({
       }}
       isHost={isHost}
       inviteCode={inviteCode}
-      currentUserId={user.id}
+      currentUserId={identity.id}
       currentUserName={currentUserName}
       currentUserAvatarUrl={currentUserAvatarUrl}
       initialParticipants={participants}

@@ -100,17 +100,17 @@ export function SessionChat({
   }
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col bg-[#111113]">
-      <div className="flex items-center justify-between border-b border-[#232329] px-3.5 py-2">
-        <h2 className="text-xs font-semibold text-[#F4F4F5]">Session Chat</h2>
-        <span className="rounded border border-[#232329] bg-[#18181B] px-1.5 py-0.5 font-mono text-[10px] tabular-nums text-[#A1A1AA]">
+    <div className="flex min-h-0 flex-1 flex-col bg-[var(--bg-surface)]">
+      <div className="flex items-center justify-between border-b border-[var(--border-hairline)] px-3.5 py-2">
+        <h2 className="text-xs font-semibold text-[var(--ink-primary)]">Session Chat</h2>
+        <span className="rounded border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-1.5 py-0.5 font-mono text-[10px] tabular-nums text-[var(--ink-secondary)]">
           {messages.length}
         </span>
       </div>
 
       <div className="flex-1 space-y-3 overflow-y-auto px-3 py-3">
         {messages.length === 0 ? (
-          <p className="rounded-md border border-dashed border-[#232329] bg-[#0A0A0B] p-4 text-center text-xs leading-relaxed text-[#71717A]">
+          <p className="rounded-md border border-dashed border-[var(--border-hairline)] bg-[var(--bg-canvas)] p-4 text-center text-xs leading-relaxed text-[var(--ink-muted)]">
             No messages yet. Share notes or problem constraints with your
             collaborator.
           </p>
@@ -122,13 +122,13 @@ export function SessionChat({
                 key={msg.id}
                 className={`flex flex-col ${isOwn ? "items-end" : "items-start"}`}
               >
-                <div className="mb-1 flex items-center gap-1.5 px-0.5 text-[11px] text-[#71717A]">
-                  <span className="font-medium text-[#A1A1AA]">
+                <div className="mb-1 flex items-center gap-1.5 px-0.5 text-[11px] text-[var(--ink-muted)]">
+                  <span className="font-medium text-[var(--ink-secondary)]">
                     {isOwn ? "You" : msg.senderName}
                   </span>
                   <time
                     dateTime={msg.createdAt}
-                    className="font-mono text-[10px] tabular-nums text-[#71717A]"
+                    className="font-mono text-[10px] tabular-nums text-[var(--ink-muted)]"
                   >
                     {isClient ? formatMessageTime(msg.createdAt) : ""}
                   </time>
@@ -136,8 +136,8 @@ export function SessionChat({
                 <div
                   className={`max-w-[90%] break-words rounded-md border px-3 py-2 text-xs leading-relaxed ${
                     isOwn
-                      ? "border-[#34343D] bg-[#18181B] text-[#F4F4F5]"
-                      : "border-[#232329] bg-[#0A0A0B] text-[#F4F4F5]"
+                      ? "border-[var(--border-strong)] bg-[var(--bg-subtle)] text-[var(--ink-primary)]"
+                      : "border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-[var(--ink-primary)]"
                   }`}
                 >
                   {msg.content}
@@ -152,7 +152,7 @@ export function SessionChat({
       {sendError ? (
         <div
           role="alert"
-          className="border-t border-[#F43F5E]/30 bg-[#F43F5E]/10 px-3 py-1.5 text-xs text-[#F43F5E]"
+          className="border-t border-[#F43F5E]/30 bg-[#F43F5E]/10 px-3 py-1.5 text-xs text-[var(--signal-crimson)]"
         >
           {sendError}
         </div>
@@ -160,7 +160,7 @@ export function SessionChat({
 
       <form
         onSubmit={handleSubmit}
-        className="flex items-center gap-2 border-t border-[#232329] bg-[#111113] p-2.5"
+        className="flex items-center gap-2 border-t border-[var(--border-hairline)] bg-[var(--bg-surface)] p-2.5"
       >
         <input
           type="text"

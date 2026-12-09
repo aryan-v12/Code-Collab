@@ -1,19 +1,49 @@
 @import "tailwindcss";
 
-:root {
-  --background: #0A0A0B;
-  --surface: #111113;
-  --surface-subtle: #18181B;
+:root,
+[data-theme="dark"] {
+  --bg-canvas: #0A0A0B;
+  --bg-surface: #111113;
+  --bg-subtle: #18181B;
   --border-hairline: #232329;
   --border-strong: #34343D;
-  --foreground: #F4F4F5;
+  --ink-primary: #F4F4F5;
   --ink-secondary: #A1A1AA;
   --ink-muted: #71717A;
+  --cta-bg: #FAFAFA;
+  --cta-fg: #09090B;
+  --cta-hover: #E4E4E7;
+  --signal-emerald: #10B981;
+  --signal-amber: #F59E0B;
+  --signal-crimson: #F43F5E;
+  --signal-blue: #3B82F6;
+  --background: #0A0A0B;
+  --foreground: #F4F4F5;
+}
+
+[data-theme="light"] {
+  --bg-canvas: #FAFAFA;
+  --bg-surface: #FFFFFF;
+  --bg-subtle: #F4F4F5;
+  --border-hairline: #E4E4E7;
+  --border-strong: #D4D4D8;
+  --ink-primary: #09090B;
+  --ink-secondary: #52525B;
+  --ink-muted: #71717A;
+  --cta-bg: #09090B;
+  --cta-fg: #FAFAFA;
+  --cta-hover: #27272A;
+  --signal-emerald: #059669;
+  --signal-amber: #D97706;
+  --signal-crimson: #E11D48;
+  --signal-blue: #2563EB;
+  --background: #FAFAFA;
+  --foreground: #09090B;
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
+  --color-background: var(--bg-canvas);
+  --color-foreground: var(--ink-primary);
   --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --font-mono: var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
@@ -24,30 +54,31 @@ html {
 }
 
 body {
-  background-color: #0A0A0B;
-  color: #F4F4F5;
+  background-color: var(--bg-canvas);
+  color: var(--ink-primary);
   font-family: var(--font-sans);
+  line-height: 1.6;
 }
 
 @layer components {
   .wb-card {
-    @apply rounded-[10px] border border-[#232329] bg-[#111113] transition-[border-color] duration-150 ease-[cubic-bezier(0.2,0,0,1)];
+    @apply rounded-[10px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] transition-[border-color,background-color] duration-150 ease-[cubic-bezier(0.2,0,0,1)];
   }
 
   .wb-input {
-    @apply h-10 w-full rounded-md border border-[#232329] bg-[#18181B] px-3 text-sm text-[#F4F4F5] placeholder:text-[#71717A] transition-[border-color,box-shadow] duration-150 ease-[cubic-bezier(0.2,0,0,1)] hover:border-[#34343D] focus-visible:border-[#3B82F6] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3B82F6]/40 disabled:cursor-not-allowed disabled:opacity-50;
+    @apply h-10 w-full rounded-md border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-3 text-sm text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)] transition-[border-color,box-shadow,background-color] duration-150 ease-[cubic-bezier(0.2,0,0,1)] hover:border-[var(--border-strong)] focus-visible:border-[var(--signal-blue)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3B82F6]/40 disabled:cursor-not-allowed disabled:opacity-50;
   }
 
   .wb-btn-primary {
-    @apply inline-flex items-center justify-center gap-2 rounded-md bg-[#FAFAFA] font-semibold text-[#09090B] transition-[background-color,transform,opacity] duration-150 ease-[cubic-bezier(0.2,0,0,1)] hover:bg-[#E4E4E7] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3B82F6]/40 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50;
+    @apply inline-flex items-center justify-center gap-2 rounded-md bg-[var(--cta-bg)] font-semibold text-[var(--cta-fg)] transition-[background-color,transform,opacity] duration-150 ease-[cubic-bezier(0.2,0,0,1)] hover:bg-[var(--cta-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3B82F6]/40 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50;
   }
 
   .wb-btn-secondary {
-    @apply inline-flex items-center justify-center gap-2 rounded-md border border-[#232329] bg-[#18181B] font-medium text-[#F4F4F5] transition-[background-color,border-color,transform,opacity] duration-150 ease-[cubic-bezier(0.2,0,0,1)] hover:border-[#34343D] hover:bg-[#232329] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3B82F6]/40 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50;
+    @apply inline-flex items-center justify-center gap-2 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-subtle)] font-medium text-[var(--ink-primary)] transition-[background-color,border-color,transform,opacity] duration-150 ease-[cubic-bezier(0.2,0,0,1)] hover:border-[var(--border-strong)] hover:bg-[var(--border-hairline)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3B82F6]/40 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50;
   }
 
   .wb-btn-danger {
-    @apply inline-flex items-center justify-center gap-1.5 rounded-md border border-[#F43F5E]/30 bg-[#F43F5E]/10 font-medium text-[#F43F5E] transition-[background-color,border-color,transform,opacity] duration-150 ease-[cubic-bezier(0.2,0,0,1)] hover:border-[#F43F5E]/50 hover:bg-[#F43F5E]/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F43F5E]/40 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50;
+    @apply inline-flex items-center justify-center gap-1.5 rounded-md border border-[#F43F5E]/30 bg-[#F43F5E]/10 font-medium text-[var(--signal-crimson)] transition-[background-color,border-color,transform,opacity] duration-150 ease-[cubic-bezier(0.2,0,0,1)] hover:border-[#F43F5E]/50 hover:bg-[#F43F5E]/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F43F5E]/40 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50;
   }
 }
 
@@ -62,12 +93,12 @@ body {
 }
 
 *::-webkit-scrollbar-thumb {
-  background: #232329;
+  background: var(--border-hairline);
   border-radius: 9999px;
 }
 
 *::-webkit-scrollbar-thumb:hover {
-  background: #34343D;
+  background: var(--border-strong);
 }
 
 /* Yjs Awareness live remote cursor and selection base styles */

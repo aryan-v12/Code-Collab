@@ -33,6 +33,10 @@ import {
   uint8ArrayToHexBytea,
 } from "@/lib/sessions/yjs-encoding";
 import { createClient } from "@/lib/supabase/client";
+import {
+  getClientThemeSnapshot,
+  THEME_CHANGE_EVENT,
+} from "@/components/ui/theme-toggle";
 import type { SessionLanguage } from "@/lib/supabase/database.types";
 
 if (typeof window !== "undefined" && !window.MonacoEnvironment) {
@@ -435,13 +439,16 @@ export const CollaborativeEditor = forwardRef<
     model.setEOL(monaco.editor.EndOfLineSequence.LF);
     modelRef.current = model;
 
-    monaco.editor.setTheme("vs-dark");
+    const initialMonacoTheme =
+      getClientThemeSnapshot() === "light" ? "vs" : "vs-dark";
+    monaco.editor.setTheme(initialMonacoTheme);
     const editor = monaco.editor.create(containerEl, {
       model,
-      theme: "vs-dark",
+      theme: initialMonacoTheme,
       readOnly: readOnlyRef.current,
       fontSize: 14,
-      fontFamily: "var(--app-font-mono)",
+      fontFamily:
+        "var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, Menlo, monospace",
       minimap: { enabled: false },
       automaticLayout: true,
       scrollBeyondLastLine: false,
@@ -748,10 +755,35 @@ export const CollaborativeEditor = forwardRef<
     updateRemoteCursorStyles,
   ]);
 
+  useEffect(() => {
+    const applyTheme = () => {
+      const nextTheme =
+        getClientThemeSnapshot() === "light" ? "vs" : "vs-dark";
+      monaco.editor.setTheme(nextTheme);
+    };
+
+    applyTheme();
+
+    const observer = new MutationObserver(applyTheme);
+    observer.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["data-theme"],
+    });
+
+    window.addEventListener(THEME_CHANGE_EVENT, applyTheme);
+    window.addEventListener("storage", applyTheme);
+
+    return () => {
+      observer.disconnect();
+      window.removeEventListener(THEME_CHANGE_EVENT, applyTheme);
+      window.removeEventListener("storage", applyTheme);
+    };
+  }, []);
+
   return (
     <div
       ref={containerRef}
-      className="relative h-full min-h-[420px] w-full flex-1 bg-[#1e1e1e]"
+      className="relative h-full min-h-[420px] w-full flex-1 bg-[var(--bg-canvas)]"
     />
   );
 });

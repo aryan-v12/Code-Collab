@@ -8,11 +8,11 @@ export const metadata: Metadata = {
 
 function SessionWorkspaceSkeleton() {
   return (
-    <div className="flex min-h-screen flex-col bg-[#0A0A0B] text-[#F4F4F5]">
-      <div className="h-12 animate-pulse border-b border-[#232329] bg-[#111113]" />
+    <div className="flex min-h-screen flex-col bg-[var(--bg-canvas)] text-[var(--ink-primary)]">
+      <div className="h-12 animate-pulse border-b border-[var(--border-hairline)] bg-[var(--bg-surface)]" />
       <div className="grid flex-1 grid-cols-1 lg:grid-cols-[1fr_320px]">
-        <div className="animate-pulse border-b border-[#232329] bg-[#0A0A0B] lg:border-b-0 lg:border-r" />
-        <div className="animate-pulse bg-[#111113] p-4" />
+        <div className="animate-pulse border-b border-[var(--border-hairline)] bg-[var(--bg-canvas)] lg:border-b-0 lg:border-r" />
+        <div className="animate-pulse bg-[var(--bg-surface)] p-4" />
       </div>
     </div>
   );
@@ -24,7 +24,7 @@ export default function SessionPage({
   params: Promise<{ id: string }>;
 }) {
   return (
-    <main className="min-h-screen bg-[#0A0A0B] text-[#F4F4F5]">
+    <main className="min-h-screen bg-[var(--bg-canvas)] text-[var(--ink-primary)]">
       <Suspense fallback={<SessionWorkspaceSkeleton />}>
         <SessionWorkspaceLoader params={params} />
       </Suspense>

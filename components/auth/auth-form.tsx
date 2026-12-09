@@ -3,8 +3,10 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState, type FormEvent } from "react";
+import { clearDashboardSessionsCache } from "@/components/dashboard/active-sessions-client";
 import { BrandMark } from "@/components/ui/brand-logo";
 import { LoaderCircleIcon } from "@/components/ui/icons";
+import { startRouteProgress } from "@/components/ui/route-progress-bar";
 import { createClient } from "@/lib/supabase/client";
 import { sanitizeRedirectPath } from "@/lib/supabase/middleware";
 
@@ -53,6 +55,7 @@ export function AuthForm({ mode }: AuthFormProps) {
     setError(null);
     setNotice(null);
     setLoading(true);
+    let navigating = false;
 
     try {
       const supabase = createClient();
@@ -76,8 +79,10 @@ export function AuthForm({ mode }: AuthFormProps) {
         }
 
         if (data.session) {
+          clearDashboardSessionsCache();
+          navigating = true;
+          startRouteProgress();
           router.push(nextPath);
-          router.refresh();
           return;
         }
 
@@ -95,15 +100,19 @@ export function AuthForm({ mode }: AuthFormProps) {
           return;
         }
 
+        clearDashboardSessionsCache();
+        navigating = true;
+        startRouteProgress();
         router.push(nextPath);
-        router.refresh();
       }
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Unable to authenticate right now."
       );
     } finally {
-      setLoading(false);
+      if (!navigating) {
+        setLoading(false);
+      }
     }
   }
 
@@ -112,6 +121,8 @@ export function AuthForm({ mode }: AuthFormProps) {
     setError(null);
     setNotice(null);
     setGoogleLoading(true);
+    clearDashboardSessionsCache();
+    startRouteProgress();
 
     try {
       const supabase = createClient();
@@ -145,15 +156,15 @@ export function AuthForm({ mode }: AuthFormProps) {
       <div className="mb-6">
         <Link
           href="/"
-          className="inline-flex items-center gap-2 rounded-md text-sm font-semibold tracking-tight text-[#F4F4F5] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3B82F6]/40"
+          className="inline-flex items-center gap-2 rounded-md text-sm font-semibold tracking-tight text-[var(--ink-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3B82F6]/40"
         >
           <BrandMark size={24} />
           <span>CodeCollab</span>
         </Link>
-        <h1 className="mt-5 text-xl font-semibold tracking-[-0.02em] text-[#F4F4F5]">
+        <h1 className="mt-5 text-xl font-semibold tracking-[-0.03em] text-[var(--ink-primary)]">
           {isSignup ? "Create account" : "Sign in"}
         </h1>
-        <p className="mt-1 text-sm text-[#A1A1AA]">
+        <p className="mt-1 text-sm text-[var(--ink-secondary)]">
           {isSignup
             ? "Open collaborative rooms with AI code review."
             : "Continue to your collaborative workspace."}
@@ -163,7 +174,7 @@ export function AuthForm({ mode }: AuthFormProps) {
       {error ? (
         <div
           role="alert"
-          className="mb-4 rounded-md border border-[#F43F5E]/30 bg-[#F43F5E]/10 px-3 py-2 text-xs leading-relaxed text-[#F43F5E]"
+          className="mb-4 rounded-md border border-[#F43F5E]/30 bg-[#F43F5E]/10 px-3 py-2 text-xs leading-relaxed text-[var(--signal-crimson)]"
         >
           {error}
         </div>
@@ -172,7 +183,7 @@ export function AuthForm({ mode }: AuthFormProps) {
       {notice ? (
         <div
           role="status"
-          className="mb-4 rounded-md border border-[#10B981]/30 bg-[#10B981]/10 px-3 py-2 text-xs leading-relaxed text-[#10B981]"
+          className="mb-4 rounded-md border border-[#10B981]/30 bg-[#10B981]/10 px-3 py-2 text-xs leading-relaxed text-[var(--signal-emerald)]"
         >
           {notice}
         </div>
@@ -185,7 +196,7 @@ export function AuthForm({ mode }: AuthFormProps) {
         className="wb-btn-secondary h-10 w-full px-4 text-sm"
       >
         {googleLoading ? (
-          <LoaderCircleIcon size={16} className="animate-spin text-[#A1A1AA]" />
+          <LoaderCircleIcon size={16} className="animate-spin text-[var(--ink-secondary)]" />
         ) : (
           <svg
             className="h-4 w-4 shrink-0"
@@ -216,9 +227,9 @@ export function AuthForm({ mode }: AuthFormProps) {
       </button>
 
       <div className="my-5 flex items-center gap-3">
-        <div className="h-px flex-1 bg-[#232329]" />
-        <span className="text-[11px] font-medium text-[#71717A]">or</span>
-        <div className="h-px flex-1 bg-[#232329]" />
+        <div className="h-px flex-1 bg-[var(--border-hairline)]" />
+        <span className="text-[11px] font-medium text-[var(--ink-muted)]">or</span>
+        <div className="h-px flex-1 bg-[var(--border-hairline)]" />
       </div>
 
       <form onSubmit={handleSubmit} className="space-y-4">
@@ -226,7 +237,7 @@ export function AuthForm({ mode }: AuthFormProps) {
           <div>
             <label
               htmlFor="full-name"
-              className="mb-1.5 block text-xs font-medium text-[#A1A1AA]"
+              className="mb-1.5 block text-xs font-medium text-[var(--ink-secondary)]"
             >
               Full name
             </label>
@@ -247,7 +258,7 @@ export function AuthForm({ mode }: AuthFormProps) {
         <div>
           <label
             htmlFor="email"
-            className="mb-1.5 block text-xs font-medium text-[#A1A1AA]"
+            className="mb-1.5 block text-xs font-medium text-[var(--ink-secondary)]"
           >
             Email address
           </label>
@@ -268,7 +279,7 @@ export function AuthForm({ mode }: AuthFormProps) {
         <div>
           <label
             htmlFor="password"
-            className="mb-1.5 block text-xs font-medium text-[#A1A1AA]"
+            className="mb-1.5 block text-xs font-medium text-[var(--ink-secondary)]"
           >
             Password
           </label>
@@ -305,12 +316,12 @@ export function AuthForm({ mode }: AuthFormProps) {
         </button>
       </form>
 
-      <p className="mt-5 text-center text-xs text-[#A1A1AA]">
+      <p className="mt-5 text-center text-xs text-[var(--ink-secondary)]">
         {isSignup ? "Already have an account?" : "Need an account?"}{" "}
         <Link
           href={alternateHref}
           prefetch={false}
-          className="rounded font-medium text-[#3B82F6] transition duration-150 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3B82F6]/40"
+          className="rounded font-medium text-[var(--signal-blue)] transition duration-150 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3B82F6]/40"
         >
           {isSignup ? "Sign in" : "Create account"}
         </Link>
