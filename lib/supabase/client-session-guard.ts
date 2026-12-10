@@ -7,6 +7,49 @@ import type { Database } from "@/lib/supabase/database.types";
 
 const DASHBOARD_CACHE_PREFIX = "codecollab-dashboard-sessions-v1:";
 let signOutInProgress = false;
+let loginRedirectStarted = false;
+
+export function isSignOutInProgress(): boolean {
+  return signOutInProgress;
+}
+
+export function markSignOutStarted(): void {
+  signOutInProgress = true;
+}
+
+export function clearDashboardSessionStorage(): void {
+  if (typeof window === "undefined") {
+    return;
+  }
+  try {
+    const keysToRemove: string[] = [];
+    for (let i = 0; i < window.sessionStorage.length; i += 1) {
+      const key = window.sessionStorage.key(i);
+      if (key && key.startsWith(DASHBOARD_CACHE_PREFIX)) {
+        keysToRemove.push(key);
+      }
+    }
+    for (const key of keysToRemove) {
+      window.sessionStorage.removeItem(key);
+    }
+  } catch {
+    // Ignore storage cleanup errors
+  }
+}
+
+export function redirectToLoginOnce(mode: "assign" | "replace" = "assign"): void {
+  if (loginRedirectStarted || typeof window === "undefined") {
+    return;
+  }
+  loginRedirectStarted = true;
+  if (mode === "replace") {
+    window.location.replace("/login");
+  } else {
+    // Hard document navigation tears down cached client <Activity> trees on sign-out.
+    // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+    window.location.assign("/login");
+  }
+}
 
 /**
  * Clears local Supabase auth state and cached dashboard sessions, then redirects to /login.
@@ -17,23 +60,7 @@ export async function signOutDeletedUserAndRedirect(): Promise<void> {
     return;
   }
   signOutInProgress = true;
-
-  if (typeof window !== "undefined") {
-    try {
-      const keysToRemove: string[] = [];
-      for (let i = 0; i < window.sessionStorage.length; i += 1) {
-        const key = window.sessionStorage.key(i);
-        if (key && key.startsWith(DASHBOARD_CACHE_PREFIX)) {
-          keysToRemove.push(key);
-        }
-      }
-      for (const key of keysToRemove) {
-        window.sessionStorage.removeItem(key);
-      }
-    } catch {
-      // Ignore storage cleanup errors
-    }
-  }
+  clearDashboardSessionStorage();
 
   try {
     const supabase = createClient();
@@ -42,9 +69,7 @@ export async function signOutDeletedUserAndRedirect(): Promise<void> {
     // Proceed cleanly to /login even if local revoke errors
   }
 
-  if (typeof window !== "undefined") {
-    window.location.replace("/login");
-  }
+  redirectToLoginOnce("replace");
 }
 
 /**

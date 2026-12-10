@@ -1,10 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef, useSyncExternalStore } from "react";
 import { CopyCodeButton } from "@/components/session/copy-code-button";
 import { createClient } from "@/lib/supabase/client";
-import { ensureClientProfileOrSignOut } from "@/lib/supabase/client-session-guard";
+import {
+  ensureClientProfileOrSignOut,
+  isSignOutInProgress,
+  redirectToLoginOnce,
+} from "@/lib/supabase/client-session-guard";
 import {
   SESSION_LANGUAGES,
   type SessionLanguage,
@@ -260,9 +264,28 @@ export function ActiveSessionsClient({
     () => initialSessions
   );
 
+  const stoppedRef = useRef(false);
+
   const revalidateSessions = useCallback(async () => {
+    if (stoppedRef.current || isSignOutInProgress()) {
+      return;
+    }
+
     try {
       const supabase = createClient();
+      const {
+        data: { session },
+      } = await supabase.auth.getSession();
+
+      if (!session || stoppedRef.current || isSignOutInProgress()) {
+        stoppedRef.current = true;
+        clearDashboardSessionsCache();
+        if (!session && !isSignOutInProgress()) {
+          redirectToLoginOnce("replace");
+        }
+        return;
+      }
+
       const [
         { data: profile, error: profileError },
         { data: participations },
@@ -280,9 +303,14 @@ export function ActiveSessionsClient({
         supabase.rpc("get_host_invite_codes", { p_session_ids: null }),
       ]);
 
+      if (stoppedRef.current || isSignOutInProgress()) {
+        return;
+      }
+
       if (!profileError && !profile) {
         const recovered = await ensureClientProfileOrSignOut(supabase);
         if (!recovered) {
+          stoppedRef.current = true;
           clearDashboardSessionsCache();
           return;
         }
@@ -315,30 +343,56 @@ export function ActiveSessionsClient({
         })
         .filter((item): item is NonNullable<typeof item> => item !== null);
 
-      writeDashboardSessionsCache(userId, fresh);
+      if (!stoppedRef.current && !isSignOutInProgress()) {
+        writeDashboardSessionsCache(userId, fresh);
+      }
     } catch {
       // Keep current list on transient offline error
     }
   }, [userId]);
 
   useEffect(() => {
+    stoppedRef.current = false;
+    const supabase = createClient();
+
+    const handlePageShow = () => {
+      if (!stoppedRef.current && !isSignOutInProgress()) {
+        void revalidateSessions();
+      }
+    };
+
+    const handleFocus = () => {
+      if (!stoppedRef.current && !isSignOutInProgress()) {
+        void revalidateSessions();
+      }
+    };
+
+    window.addEventListener("pageshow", handlePageShow);
+    window.addEventListener("focus", handleFocus);
+
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((event) => {
+      if (event === "SIGNED_OUT") {
+        stoppedRef.current = true;
+        window.removeEventListener("pageshow", handlePageShow);
+        window.removeEventListener("focus", handleFocus);
+        clearDashboardSessionsCache();
+        if (!isSignOutInProgress()) {
+          redirectToLoginOnce("assign");
+        }
+      }
+    });
+
     if (lastAppliedServerRenderId !== renderId) {
       lastAppliedServerRenderId = renderId;
       writeDashboardSessionsCache(userId, initialSessions);
     }
     void revalidateSessions();
 
-    const handlePageShow = () => {
-      void revalidateSessions();
-    };
-
-    const handleFocus = () => {
-      void revalidateSessions();
-    };
-
-    window.addEventListener("pageshow", handlePageShow);
-    window.addEventListener("focus", handleFocus);
     return () => {
+      stoppedRef.current = true;
+      subscription.unsubscribe();
       window.removeEventListener("pageshow", handlePageShow);
       window.removeEventListener("focus", handleFocus);
     };

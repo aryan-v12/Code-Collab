@@ -3,7 +3,7 @@ import {
   ActiveSessionsClient,
   type DashboardSessionItem,
 } from "@/components/dashboard/active-sessions-client";
-import { LogOutIcon } from "@/components/ui/icons";
+import { SignOutButton } from "@/components/dashboard/sign-out-button";
 import {
   getCachedAuthIdentity,
   getCachedServerClient,
@@ -73,12 +73,7 @@ export async function DashboardUserBar() {
         ) : null}
       </div>
 
-      <form action="/auth/signout" method="post">
-        <button type="submit" className="wb-btn-secondary h-8 px-3 text-xs">
-          <LogOutIcon size={14} />
-          <span>Sign Out</span>
-        </button>
-      </form>
+      <SignOutButton />
     </div>
   );
 }

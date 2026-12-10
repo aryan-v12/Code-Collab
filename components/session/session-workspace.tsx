@@ -43,7 +43,10 @@ import type {
 } from "@/lib/sessions/editor-types";
 import { createClient } from "@/lib/supabase/client";
 import {
+  clearDashboardSessionStorage,
   ensureClientProfileOrSignOut,
+  isSignOutInProgress,
+  redirectToLoginOnce,
   signOutDeletedUserAndRedirect,
 } from "@/lib/supabase/client-session-guard";
 import {
@@ -308,8 +311,14 @@ export function SessionWorkspace({
 
   useEffect(() => {
     let lastCheckedAt = 0;
+    let stopped = false;
+    const supabase = createClient();
 
     const verifyProfileActive = async (force = false) => {
+      if (stopped || isSignOutInProgress()) {
+        return;
+      }
+
       const now = Date.now();
       if (!force && now - lastCheckedAt < 5000) {
         return;
@@ -317,12 +326,28 @@ export function SessionWorkspace({
       lastCheckedAt = now;
 
       try {
-        const supabase = createClient();
+        const {
+          data: { session: authSession },
+        } = await supabase.auth.getSession();
+
+        if (!authSession || stopped || isSignOutInProgress()) {
+          stopped = true;
+          clearDashboardSessionStorage();
+          if (!authSession && !isSignOutInProgress()) {
+            redirectToLoginOnce("replace");
+          }
+          return;
+        }
+
         const { data: profile, error: profileError } = await supabase
           .from("profiles")
           .select("id")
           .eq("id", currentUserId)
           .maybeSingle();
+
+        if (stopped || isSignOutInProgress()) {
+          return;
+        }
 
         if (!profileError && !profile) {
           await ensureClientProfileOrSignOut(supabase);
@@ -332,13 +357,30 @@ export function SessionWorkspace({
       }
     };
 
-    void verifyProfileActive(true);
-
     const handleFocus = () => {
-      void verifyProfileActive(false);
+      if (!stopped && !isSignOutInProgress()) {
+        void verifyProfileActive(false);
+      }
     };
+
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((event) => {
+      if (event === "SIGNED_OUT") {
+        stopped = true;
+        window.removeEventListener("focus", handleFocus);
+        clearDashboardSessionStorage();
+        if (!isSignOutInProgress()) {
+          redirectToLoginOnce("assign");
+        }
+      }
+    });
+
+    void verifyProfileActive(true);
     window.addEventListener("focus", handleFocus);
     return () => {
+      stopped = true;
+      subscription.unsubscribe();
       window.removeEventListener("focus", handleFocus);
     };
   }, [currentUserId]);
